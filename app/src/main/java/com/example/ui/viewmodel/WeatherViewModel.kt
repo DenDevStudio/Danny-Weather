@@ -10,6 +10,7 @@ import com.example.data.local.WeatherDatabase
 import com.example.data.model.AppAccentTheme
 import com.example.data.model.AppCustomizationConfig
 import com.example.data.model.City
+import com.example.data.model.FullWeatherData
 import com.example.data.model.PressureUnit
 import com.example.data.model.ReleaseUpdateNotice
 import com.example.data.model.STRYI_CITY
@@ -24,8 +25,12 @@ import com.example.ui.components.SecretCredentials
 import com.example.ui.i18n.AppLanguage
 import com.example.ui.i18n.AppStrings
 import com.example.ui.i18n.filterCitiesLocally
+import com.example.ui.i18n.localizedName
 import com.example.util.SecurityWebhookReporter
 import com.example.widget.DannyWeatherWidgetProvider
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
@@ -68,6 +73,8 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
     private var cloudReleaseJob: Job? = null
     private var ownVipJob: Job? = null
     private var adminVipListJob: Job? = null
+    private var securityAlertsJob: Job? = null
+    private var lastBroadcastEmergencyId: String? = null
     private var nonAdminCity: City? = null
     private var nonAdminPinnedCities: List<City>? = null
 
@@ -85,9 +92,13 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
             if (_uiState.value.isAdminMode) {
                 startAdminVipListObserver()
             }
+            if (_uiState.value.isAdminMode || SecurityWebhookReporter.isAuthorizedAdminEmail(user.email)) {
+                startSecurityAlertsObserver()
+            }
         } else {
             stopOwnVipObserver()
             stopAdminVipListObserver()
+            stopSecurityAlertsObserver()
             CityPreferences.saveVipWhitelistedCache(getApplication(), false)
             _uiState.update {
                 it.copy(
@@ -95,6 +106,7 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
                     cloudUserEmail = null,
                     isVipWhitelisted = false,
                     vipEntries = emptyList(),
+                    securityAlerts = emptyList(),
                     pendingConnectedAccountNotice = false
                 )
             }
@@ -183,10 +195,29 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
                         )
                         CityPreferences.saveCustomizationConfig(getApplication(), updatedConfig)
 
-                        _uiState.update {
-                            it.copy(
+                        val emergencyMsg = cloudRelease.emergencyMessage.trim()
+                        val emergencyId = cloudRelease.emergencyId.trim()
+                        val hasEmergency = emergencyMsg.isNotBlank() && emergencyId.isNotBlank()
+                        val dismissedId = CityPreferences.getDismissedEmergencyId(getApplication())
+                        val isDismissed = hasEmergency && emergencyId == dismissedId
+                        val shouldFirePush = hasEmergency && !isDismissed && emergencyId != lastBroadcastEmergencyId
+                        if (shouldFirePush) {
+                            lastBroadcastEmergencyId = emergencyId
+                        }
+
+                        _uiState.update { current ->
+                            val strings = AppStrings.forLanguage(current.appLanguage)
+                            current.copy(
                                 releaseUpdateNotice = cloudNotice,
                                 customization = updatedConfig,
+                                emergencyAlertMessage = emergencyMsg,
+                                emergencyAlertId = emergencyId,
+                                isEmergencyAlertDismissed = isDismissed,
+                                pendingEmergencyNotification = if (shouldFirePush) {
+                                    "🚨 ${strings.emergencyBannerBadge}" to emergencyMsg
+                                } else {
+                                    current.pendingEmergencyNotification
+                                },
                                 cloudSyncError = null
                             )
                         }
@@ -230,6 +261,29 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
         adminVipListJob = null
     }
 
+    private fun startSecurityAlertsObserver() {
+        val currentEmail = firebaseAuth?.currentUser?.email
+        if (firebaseAuth?.currentUser == null || !SecurityWebhookReporter.isAuthorizedAdminEmail(currentEmail)) {
+            return
+        }
+        stopSecurityAlertsObserver()
+        securityAlertsJob = viewModelScope.launch {
+            cloudReleaseRepository.observeSecurityAlerts()
+                .catch { error ->
+                    if (error is CancellationException) throw error
+                    // Ignore permission/offline failures gracefully
+                }
+                .collect { alerts ->
+                    _uiState.update { it.copy(securityAlerts = alerts) }
+                }
+        }
+    }
+
+    private fun stopSecurityAlertsObserver() {
+        securityAlertsJob?.cancel()
+        securityAlertsJob = null
+    }
+
     private fun stopCloudReleaseObserver() {
         cloudReleaseJob?.cancel()
         cloudReleaseJob = null
@@ -241,6 +295,7 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
         stopCloudReleaseObserver()
         stopOwnVipObserver()
         stopAdminVipListObserver()
+        stopSecurityAlertsObserver()
     }
 
     fun loadWeather(city: City = _uiState.value.selectedCity, isRefresh: Boolean = false) {
@@ -253,12 +308,26 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
 
             val result = repository.getWeatherData(city)
             result.onSuccess { data ->
+                val currentLang = _uiState.value.appLanguage
+                val strings = AppStrings.forLanguage(currentLang)
+                val hazard = detectWeatherEmergency(data, strings)
+                var weatherEmergencyPush: Pair<String, String>? = null
+                if (hazard != null) {
+                    val todayKey = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+                    val dedupKey = "${city.id}_${hazard.first}_$todayKey"
+                    if (!CityPreferences.hasNotifiedWeatherEmergency(getApplication(), dedupKey)) {
+                        CityPreferences.markWeatherEmergencyNotified(getApplication(), dedupKey)
+                        val title = "⚠️ ${strings.emergencyWeatherTitle}: ${city.localizedName(currentLang)}"
+                        weatherEmergencyPush = title to hazard.second
+                    }
+                }
                 _uiState.update {
                     it.copy(
                         selectedCity = city,
                         weatherData = data,
                         isLoading = false,
                         isRefreshing = false,
+                        pendingEmergencyNotification = weatherEmergencyPush ?: it.pendingEmergencyNotification,
                         errorMessage = null
                     )
                 }
@@ -551,6 +620,7 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
                 )
             }
             startAdminVipListObserver()
+            startSecurityAlertsObserver()
             loadWeather(adminPrimaryStryi)
             inspectCity(adminPrimaryStryi)
         } else {
@@ -559,6 +629,13 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
             }
             viewModelScope.launch {
                 SecurityWebhookReporter.reportFailedAdminLogin(login)
+                if (firebaseAuth?.currentUser != null) {
+                    val attempted = login.trim().take(80).ifBlank { "<порожній>" }
+                    cloudReleaseRepository.reportSecurityAlertToCloud(
+                        eventType = "failed_admin_login",
+                        message = "Невдала спроба входу в DenDev Studio (логін: $attempted)"
+                    )
+                }
             }
         }
     }
@@ -933,6 +1010,137 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun publishEmergencyBroadcast(message: String) {
+        val clean = message.trim().take(500)
+        if (clean.isBlank()) {
+            _uiState.update { it.copy(secretStatusMessage = "Введіть текст екстреного повідомлення") }
+            return
+        }
+        val currentUser = firebaseAuth?.currentUser
+        if (currentUser == null) {
+            _uiState.update {
+                it.copy(secretStatusMessage = "Увійдіть через Google (${SecurityWebhookReporter.EMERGENCY_ALERT_EMAIL}), щоб розіслати екстрене сповіщення")
+            }
+            return
+        }
+        _uiState.update {
+            it.copy(
+                isCloudSyncing = true,
+                secretStatusMessage = "Надсилання екстреного повідомлення..."
+            )
+        }
+        viewModelScope.launch {
+            val result = cloudReleaseRepository.publishEmergencyBroadcast(
+                message = clean,
+                fallbackVersion = _uiState.value.releaseUpdateNotice.targetVersion.ifBlank { BuildConfig.VERSION_NAME },
+                appTitle = _uiState.value.customization.appTitle,
+                accentTheme = _uiState.value.customization.accentTheme
+            )
+            result.onSuccess { emergencyId ->
+                lastBroadcastEmergencyId = emergencyId
+                cloudReleaseRepository.reportSecurityAlertToCloud(
+                    eventType = "emergency_broadcast",
+                    message = clean
+                )
+                SecurityWebhookReporter.reportEmergencyAlert(
+                    eventType = "emergency_broadcast",
+                    message = clean
+                )
+                val strings = AppStrings.forLanguage(_uiState.value.appLanguage)
+                _uiState.update {
+                    it.copy(
+                        isCloudSyncing = false,
+                        emergencyAlertMessage = clean,
+                        emergencyAlertId = emergencyId,
+                        isEmergencyAlertDismissed = false,
+                        pendingEmergencyNotification = "🚨 ${strings.emergencyBannerBadge}" to clean,
+                        secretStatusMessage = "Екстрене повідомлення надіслано всім • Пошта: ${SecurityWebhookReporter.EMERGENCY_ALERT_EMAIL}"
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        isCloudSyncing = false,
+                        secretStatusMessage = "Помилка розсилки: ${err.localizedMessage ?: "перевірте права адміна"}"
+                    )
+                }
+            }
+        }
+    }
+
+    fun clearEmergencyBroadcast() {
+        CityPreferences.saveDismissedEmergencyId(getApplication(), _uiState.value.emergencyAlertId)
+        _uiState.update {
+            it.copy(
+                emergencyAlertMessage = "",
+                emergencyAlertId = "",
+                isEmergencyAlertDismissed = true
+            )
+        }
+        if (firebaseAuth?.currentUser != null) {
+            viewModelScope.launch {
+                cloudReleaseRepository.clearEmergencyBroadcast()
+                    .onSuccess {
+                        _uiState.update {
+                            it.copy(secretStatusMessage = "Екстрений банер приховано для всіх")
+                        }
+                    }
+            }
+        }
+    }
+
+    fun deleteSecurityAlert(alertId: String) {
+        if (firebaseAuth?.currentUser == null) return
+        viewModelScope.launch {
+            cloudReleaseRepository.deleteSecurityAlert(alertId)
+                .onSuccess {
+                    _uiState.update {
+                        it.copy(secretStatusMessage = "Сповіщення видалено з журналу")
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(secretStatusMessage = "Помилка видалення: ${err.localizedMessage ?: "доступ обмежено"}")
+                    }
+                }
+        }
+    }
+
+    fun dismissEmergencyAlertLocally() {
+        val currentId = _uiState.value.emergencyAlertId
+        if (currentId.isNotBlank()) {
+            CityPreferences.saveDismissedEmergencyId(getApplication(), currentId)
+        }
+        _uiState.update { it.copy(isEmergencyAlertDismissed = true) }
+    }
+
+    fun consumePendingEmergencyNotification() {
+        _uiState.update { it.copy(pendingEmergencyNotification = null) }
+    }
+
+    fun triggerTestEmergencyNotification() {
+        val title = "🚨 Danny Weather • Тест екстреного сповіщення"
+        val body = "Екстрені повідомлення активні та прив'язані до ${SecurityWebhookReporter.EMERGENCY_ALERT_EMAIL}"
+        _uiState.update {
+            it.copy(
+                pendingEmergencyNotification = title to body,
+                secretStatusMessage = "Тестове екстрене сповіщення запущено (${SecurityWebhookReporter.EMERGENCY_ALERT_EMAIL})"
+            )
+        }
+        viewModelScope.launch {
+            SecurityWebhookReporter.reportEmergencyAlert(
+                eventType = "test_emergency",
+                message = body
+            )
+            if (firebaseAuth?.currentUser != null) {
+                cloudReleaseRepository.reportSecurityAlertToCloud(
+                    eventType = "test_emergency",
+                    message = body
+                )
+            }
+        }
+    }
+
     fun setStatusMessage(message: String) {
         _uiState.update { it.copy(secretStatusMessage = message) }
     }
@@ -957,6 +1165,7 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
             isLegacyFrameless = false
         )
         stopAdminVipListObserver()
+        stopSecurityAlertsObserver()
         val restoredCity = nonAdminCity ?: CityPreferences.getSelectedCity(getApplication())
         val restoredPinned = nonAdminPinnedCities ?: CityPreferences.getPinnedCities(getApplication())
         _uiState.update {
@@ -965,6 +1174,7 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
                 isAdminLegacyFrameless = false,
                 isSecretMenuUnlocked = false,
                 vipEntries = emptyList(),
+                securityAlerts = emptyList(),
                 debugSkyOverride = it.customization.savedSkyOverride,
                 secretStatusMessage = null,
                 pinnedCities = restoredPinned
@@ -977,6 +1187,7 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
     fun reopenSecretMenuIfAdmin() {
         if (!_uiState.value.isAdminMode) return
         startAdminVipListObserver()
+        startSecurityAlertsObserver()
         _uiState.update {
             it.copy(
                 isSecretMenuUnlocked = true,
@@ -1079,6 +1290,30 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
         fun buildReleaseNotesFromOrder(order: List<WeatherHomeBlock>): String {
             val blocksLabel = order.joinToString(" → ") { it.titleUk }
             return "Оновлено порядок карток ($blocksLabel), покращено стабільність віджетів головного екрана та продуктивність Danny Weather."
+        }
+
+        fun detectWeatherEmergency(
+            data: FullWeatherData,
+            strings: AppStrings
+        ): Pair<String, String>? {
+            val current = data.current
+            val aqi = data.airQuality?.europeanAqi ?: 0
+            return when {
+                current.condition.skyType == SkyType.THUNDERSTORM ->
+                    "thunderstorm" to strings.emergencyThunderstormBody
+                current.condition.skyType == SkyType.HEAVY_RAIN ||
+                    current.condition.code in setOf(65, 82, 86, 96, 99) ->
+                    "heavy_rain" to strings.emergencyHeavyRainBody
+                current.windSpeedKmh >= 55.0 ->
+                    "wind" to strings.emergencyHighWindBody
+                current.tempCelsius >= 36.0 ->
+                    "heat" to strings.emergencyExtremeHeatBody
+                current.tempCelsius <= -18.0 ->
+                    "cold" to strings.emergencyExtremeColdBody
+                aqi >= 100 ->
+                    "aqi" to strings.emergencyBadAqiBody
+                else -> null
+            }
         }
     }
 }

@@ -11,6 +11,7 @@ import com.example.data.model.SkyType
 import com.example.data.model.UserWeatherSettings
 import com.example.data.model.WeatherHomeBlock
 import com.example.data.model.WorldRegion
+import com.example.data.repository.CloudSecurityAlert
 import com.example.data.repository.CloudVipAccessEntry
 import com.example.ui.i18n.AppLanguage
 
@@ -54,7 +55,12 @@ data class WeatherUiState(
     val appLanguageOverride: AppLanguage? = null,
     val isFirstLaunchPickerVisible: Boolean = false,
     val isAccountUpdateBannerDismissed: Boolean = false,
-    val pendingConnectedAccountNotice: Boolean = false
+    val pendingConnectedAccountNotice: Boolean = false,
+    val emergencyAlertMessage: String = "",
+    val emergencyAlertId: String = "",
+    val isEmergencyAlertDismissed: Boolean = false,
+    val pendingEmergencyNotification: Pair<String, String>? = null,
+    val securityAlerts: List<CloudSecurityAlert> = emptyList()
 ) {
     val isProAccessGranted: Boolean
         get() = isAdminMode || isVipWhitelisted || isProSubscribed

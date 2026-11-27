@@ -13,9 +13,12 @@ import com.example.data.model.countryCodeToFlag
 import com.example.ui.components.SecretCredentials
 import com.example.ui.components.SecretGestureDetector
 import com.example.ui.viewmodel.WeatherViewModel
+import com.example.util.SecurityWebhookReporter
 import com.example.util.UpdateNotificationHelper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -96,7 +99,10 @@ class DannyWeatherUnitTest {
         )
 
         val ukStrings = com.example.ui.i18n.AppStrings.forLanguage(com.example.ui.i18n.AppLanguage.UKRAINIAN)
-        assertEquals("14 Днів", ukStrings.tabSevenDays)
+        assertEquals("7 Днів", ukStrings.tabSevenDays)
+        assertEquals("14 Днів", ukStrings.tabFourteenDays)
+        assertEquals("Прогноз на 7 днів", ukStrings.sevenDayForecastPrefix)
+        assertEquals("Прогноз на 14 днів", ukStrings.fourteenDayForecastPrefix)
         assertEquals("© 2026 DenDev Studio. All rights reserved.", ukStrings.copyrightFooter)
         assertTrue(ukStrings.honestForecastDisclaimer.contains("4–5 днів"))
         assertFalse(ukStrings.updateNowButton.contains("Play", ignoreCase = true))
@@ -110,6 +116,22 @@ class DannyWeatherUnitTest {
         )
 
         val enStrings = com.example.ui.i18n.AppStrings.forLanguage(com.example.ui.i18n.AppLanguage.ENGLISH)
+        assertEquals("7 Days", enStrings.tabSevenDays)
+        assertEquals("14 Days", enStrings.tabFourteenDays)
+        assertEquals("7-day forecast", enStrings.sevenDayForecastPrefix)
+        assertEquals("14-day forecast", enStrings.fourteenDayForecastPrefix)
+        assertEquals(
+            "Today",
+            com.example.ui.i18n.formatLocalizedDayOfWeek("2026-04-10", "Пʼятниця", isToday = true, strings = enStrings)
+        )
+        assertEquals(
+            "Friday",
+            com.example.ui.i18n.formatLocalizedDayOfWeek("2026-04-10", "Пʼятниця", isToday = false, strings = enStrings)
+        )
+        assertTrue(
+            com.example.ui.i18n.formatLocalizedDateLabel("2026-04-10", "10 квіт.", com.example.ui.i18n.AppLanguage.ENGLISH)
+                .contains("10")
+        )
         val cyrillicRegex = Regex("[А-Яа-яЇїІіЄєҐґ]")
         assertFalse(cyrillicRegex.containsMatchIn(enStrings.defaultVersionBanner))
         assertFalse(cyrillicRegex.containsMatchIn(enStrings.playStoreOpenError))
@@ -124,6 +146,12 @@ class DannyWeatherUnitTest {
         assertFalse(cyrillicRegex.containsMatchIn(enStrings.openPlayMarketButton))
         assertFalse(cyrillicRegex.containsMatchIn(enStrings.cloudAccountConnectedTitle))
         assertFalse(cyrillicRegex.containsMatchIn(enStrings.cloudAccountSwitchButton))
+        assertFalse(cyrillicRegex.containsMatchIn(enStrings.emergencyBannerBadge))
+        assertFalse(cyrillicRegex.containsMatchIn(enStrings.emergencyWeatherTitle))
+        assertFalse(cyrillicRegex.containsMatchIn(enStrings.emergencyThunderstormBody))
+        assertFalse(cyrillicRegex.containsMatchIn(enStrings.emergencyHighWindBody))
+        assertFalse(cyrillicRegex.containsMatchIn(enStrings.emergencyBadAqiBody))
+        assertFalse(cyrillicRegex.containsMatchIn(enStrings.emergencyDismissLabel))
         assertTrue(enStrings.accountUpdateBody.contains("Google Play Market"))
         assertTrue(ukStrings.accountUpdateBody.contains("Google Play Market"))
     }
@@ -295,5 +323,64 @@ class DannyWeatherUnitTest {
         assertFalse(detector.isArmed(30_500L))
         assertFalse(detector.onTapReleased(pressDurationMs = 80L, nowMs = 30_500L))
         assertFalse(detector.onTapReleased(pressDurationMs = 80L, nowMs = 30_900L))
+    }
+
+    @Test
+    fun emergencyReporter_bindsStudioEmailAndDetectsSevereWeather() {
+        assertEquals("dendevstudio26@gmail.com", SecurityWebhookReporter.EMERGENCY_ALERT_EMAIL)
+        assertTrue(SecurityWebhookReporter.isAuthorizedAdminEmail("dendevstudio26@gmail.com"))
+        assertTrue(SecurityWebhookReporter.isAuthorizedAdminEmail("  DenDevStudio26@gmail.com "))
+        assertTrue(SecurityWebhookReporter.isAuthorizedAdminEmail("danyloandtadik@gmail.com"))
+        assertFalse(SecurityWebhookReporter.isAuthorizedAdminEmail("stranger@example.com"))
+        assertFalse(SecurityWebhookReporter.isAuthorizedAdminEmail(null))
+
+        val strings = com.example.ui.i18n.AppStrings.forLanguage(com.example.ui.i18n.AppLanguage.UKRAINIAN)
+        val baseCurrent = com.example.data.model.CurrentWeather(
+            tempCelsius = 21.0,
+            feelsLikeCelsius = 20.0,
+            humidityPercent = 50,
+            pressureHpa = 1015.0,
+            windSpeedKmh = 12.0,
+            windDirectionDeg = 180,
+            cloudCoverPercent = 20,
+            precipitationMm = 0.0,
+            condition = WeatherCodeMapper.map(0, isDay = true),
+            isDay = true,
+            uvIndex = 3.0,
+            lastUpdatedTime = "12:00"
+        )
+        val calmData = com.example.data.model.FullWeatherData(
+            city = NEW_YORK_CITY,
+            current = baseCurrent,
+            hourly = emptyList(),
+            daily = emptyList(),
+            airQuality = com.example.data.model.AirQualityInfo(
+                europeanAqi = 22,
+                levelUk = "Відмінна",
+                pm25 = 5.0,
+                pm10 = 10.0,
+                ozone = 30.0,
+                nitrogenDioxide = 8.0,
+                adviceUk = "Чисте повітря"
+            )
+        )
+        assertNull(WeatherViewModel.detectWeatherEmergency(calmData, strings))
+
+        val stormData = calmData.copy(
+            current = baseCurrent.copy(
+                condition = WeatherCodeMapper.map(95, isDay = true)
+            )
+        )
+        val stormHazard = WeatherViewModel.detectWeatherEmergency(stormData, strings)
+        assertNotNull(stormHazard)
+        assertEquals("thunderstorm", stormHazard?.first)
+
+        val windData = calmData.copy(current = baseCurrent.copy(windSpeedKmh = 62.0))
+        assertEquals("wind", WeatherViewModel.detectWeatherEmergency(windData, strings)?.first)
+
+        val badAqiData = calmData.copy(
+            airQuality = calmData.airQuality!!.copy(europeanAqi = 115)
+        )
+        assertEquals("aqi", WeatherViewModel.detectWeatherEmergency(badAqiData, strings)?.first)
     }
 }

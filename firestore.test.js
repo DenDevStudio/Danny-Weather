@@ -195,3 +195,69 @@ test("Shadow update (ghost field) and value poisoning rejected even for admin", 
     adminDb.collection("vip_access").doc("vip_bad").set(validVipPayload(ADMIN_UID, "not-an-email"))
   );
 });
+
+test("Studio email dendevstudio26@gmail.com: has full admin access & security_alerts isolation holds", async () => {
+  const studioDb = testEnv.authenticatedContext("studio_uid", {
+    email: "dendevstudio26@gmail.com",
+    email_verified: true,
+  }).firestore();
+  const userDb = testEnv.authenticatedContext(USER_UID, {
+    email: FRIEND_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const pastTime = new Date(Date.now() - 1000);
+
+  // Regular signed-in user can submit an emergency/security alert targeted to dendevstudio26@gmail.com
+  await assertSucceeds(
+    userDb.collection("security_alerts").doc("alert_1").set({
+      authorId: USER_UID,
+      eventType: "failed_admin_login",
+      recipientEmail: "dendevstudio26@gmail.com",
+      message: "Failed admin login attempt",
+      appVersion: "2.0",
+      createdAt: pastTime,
+    })
+  );
+
+  // Unauthenticated client cannot read or write security_alerts
+  await assertFails(unauthDb.collection("security_alerts").get());
+  await assertFails(
+    unauthDb.collection("security_alerts").doc("alert_unauth").set({
+      authorId: "anon",
+      eventType: "failed_admin_login",
+      recipientEmail: "dendevstudio26@gmail.com",
+      message: "Anon alert",
+      appVersion: "2.0",
+      createdAt: pastTime,
+    })
+  );
+
+  // Regular user cannot read, list, delete, or tamper recipientEmail
+  await assertFails(userDb.collection("security_alerts").get());
+  await assertFails(userDb.collection("security_alerts").doc("alert_1").get());
+  await assertFails(userDb.collection("security_alerts").doc("alert_1").delete());
+  await assertFails(
+    userDb.collection("security_alerts").doc("alert_bad").set({
+      authorId: USER_UID,
+      eventType: "failed_admin_login",
+      recipientEmail: "attacker@evil.com",
+      message: "Redirected alert",
+      appVersion: "2.0",
+      createdAt: pastTime,
+    })
+  );
+
+  // Verified dendevstudio26@gmail.com can publish emergency broadcast & read/delete security_alerts
+  await assertSucceeds(
+    studioDb.collection("app_releases").doc("latest").set(
+      validReleasePayload("studio_uid", {
+        emergencyMessage: "Екстрене штормове попередження!",
+        emergencyId: "em_1",
+      })
+    )
+  );
+  await assertSucceeds(studioDb.collection("security_alerts").get());
+  await assertSucceeds(studioDb.collection("security_alerts").doc("alert_1").delete());
+});
+

@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -110,6 +111,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.credentials.CredentialManager
 import com.example.BuildConfig
 import com.example.auth.GoogleAuthHelper
+import com.example.util.SecurityWebhookReporter
 import com.example.util.UpdateNotificationHelper
 import com.example.data.model.City
 import com.example.data.model.ReleaseUpdateNotice
@@ -178,6 +180,7 @@ fun WeatherMainScreen(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var isUpdateSheetVisible by remember { mutableStateOf(false) }
     var lastAutoShownVersion by remember { mutableStateOf<String?>(null) }
+    var pendingEmergencyAfterPermission by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     val activeStrings = remember(uiState.appLanguage) {
         AppStrings.forLanguage(uiState.appLanguage)
@@ -187,12 +190,24 @@ fun WeatherMainScreen(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
-            val targetVer = uiState.releaseUpdateNotice.targetVersion.ifBlank { BuildConfig.VERSION_NAME }
-            UpdateNotificationHelper.showAccountUpdateNotification(
-                context = context,
-                strings = activeStrings,
-                targetVersion = targetVer
-            )
+            val pendingEmergency = pendingEmergencyAfterPermission
+            if (pendingEmergency != null) {
+                UpdateNotificationHelper.showEmergencyNotification(
+                    context = context,
+                    title = pendingEmergency.first,
+                    message = pendingEmergency.second
+                )
+                pendingEmergencyAfterPermission = null
+            } else {
+                val targetVer = uiState.releaseUpdateNotice.targetVersion.ifBlank { BuildConfig.VERSION_NAME }
+                UpdateNotificationHelper.showAccountUpdateNotification(
+                    context = context,
+                    strings = activeStrings,
+                    targetVersion = targetVer
+                )
+            }
+        } else {
+            pendingEmergencyAfterPermission = null
         }
     }
 
@@ -208,6 +223,23 @@ fun WeatherMainScreen(
             onUnauthenticated = {},
             scope = coroutineScope
         )
+    }
+
+    LaunchedEffect(uiState.pendingEmergencyNotification, uiState.isFirstLaunchPickerVisible) {
+        val pending = uiState.pendingEmergencyNotification
+        if (pending != null && !uiState.isFirstLaunchPickerVisible) {
+            if (UpdateNotificationHelper.canPostNotifications(context)) {
+                UpdateNotificationHelper.showEmergencyNotification(
+                    context = context,
+                    title = pending.first,
+                    message = pending.second
+                )
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pendingEmergencyAfterPermission = pending
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+            viewModel.consumePendingEmergencyNotification()
+        }
     }
 
     val isNewCloudReleaseAvailable = remember(
@@ -302,6 +334,7 @@ fun WeatherMainScreen(
                     DannyWeatherBottomBar(
                         selectedTab = uiState.selectedTab,
                         showWorldTab = uiState.customization.showWorldCitiesTab,
+                        isProUnlocked = uiState.isProAccessGranted,
                         onTabSelected = { viewModel.selectTab(it) }
                     )
                 }
@@ -385,6 +418,21 @@ fun WeatherMainScreen(
                                                 contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
                                                 verticalArrangement = Arrangement.spacedBy(16.dp)
                                             ) {
+                                                item(key = "emergency_alert_banner", contentType = "emergency") {
+                                                    val hasEmergency = uiState.emergencyAlertMessage.isNotBlank() &&
+                                                        !uiState.isEmergencyAlertDismissed
+                                                    AnimatedVisibility(
+                                                        visible = hasEmergency,
+                                                        enter = fadeIn() + expandVertically(),
+                                                        exit = fadeOut() + shrinkVertically()
+                                                    ) {
+                                                        EmergencyAlertBannerCard(
+                                                            message = uiState.emergencyAlertMessage,
+                                                            onDismissClick = { viewModel.dismissEmergencyAlertLocally() }
+                                                        )
+                                                    }
+                                                }
+
                                                 item(key = "app_update_banner", contentType = "banner") {
                                                     AnimatedVisibility(
                                                         visible = isNewCloudReleaseAvailable,
@@ -610,8 +658,31 @@ fun WeatherMainScreen(
                 cloudUserEmail = uiState.cloudUserEmail,
                 isCloudSyncing = uiState.isCloudSyncing,
                 vipEntries = uiState.vipEntries,
+                emergencyAlertMessage = uiState.emergencyAlertMessage,
+                securityAlerts = uiState.securityAlerts,
                 onAddVipEmail = { viewModel.addVipEmail(it) },
                 onRemoveVipEmail = { viewModel.removeVipEmail(it) },
+                onPublishEmergencyBroadcast = { viewModel.publishEmergencyBroadcast(it) },
+                onClearEmergencyBroadcast = { viewModel.clearEmergencyBroadcast() },
+                onDeleteSecurityAlert = { viewModel.deleteSecurityAlert(it) },
+                onTriggerTestEmergency = { viewModel.triggerTestEmergencyNotification() },
+                onOpenEmergencyEmail = {
+                    val intent = SecurityWebhookReporter.buildEmergencyEmailIntent(
+                        subject = "Danny Weather v${BuildConfig.VERSION_NAME} • Екстрене повідомлення",
+                        body = uiState.emergencyAlertMessage.ifBlank {
+                            "Екстрене повідомлення з адмін-панелі DenDev Studio (${uiState.selectedCity.nameEn})"
+                        }
+                    )
+                    try {
+                        context.startActivity(intent)
+                    } catch (_: ActivityNotFoundException) {
+                        Toast.makeText(
+                            context,
+                            "Поштовий клієнт не знайдено (${SecurityWebhookReporter.EMERGENCY_ALERT_EMAIL})",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                },
                 onSignInWithGoogle = triggerGoogleSignIn,
                 onToggleAdminLegacyFrameless = { viewModel.toggleAdminLegacyFrameless(it) },
                 onUpdateAppTitle = { viewModel.updateAppTitle(it) },
@@ -799,6 +870,81 @@ private fun UpdateDistributionDialog(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmergencyAlertBannerCard(
+    message: String,
+    onDismissClick: () -> Unit
+) {
+    val strings = LocalAppStrings.current
+    val frameless = LocalFramelessAdminMode.current
+    val cornerRadius = LocalCardCornerRadius.current
+    val shape = RoundedCornerShape(cornerRadius)
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(Color(0xD9991B1B), Color(0xE67F1D1D))
+                )
+            )
+            .glassBorder(1.2.dp, Color(0x88FCA5A5), shape, frameless)
+            .padding(14.dp)
+            .testTag("emergency_alert_banner")
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .background(Color(0x33FFFFFF), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Warning,
+                    contentDescription = strings.emergencyBannerBadge,
+                    tint = Color(0xFFFEE2E2),
+                    modifier = Modifier.size(19.dp)
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Text(
+                    text = strings.emergencyBannerBadge,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFFFEE2E2)
+                )
+                Text(
+                    text = message,
+                    fontSize = 12.5.sp,
+                    color = Color.White,
+                    lineHeight = 17.sp
+                )
+            }
+            IconButton(
+                onClick = onDismissClick,
+                modifier = Modifier
+                    .size(48.dp)
+                    .testTag("emergency_banner_dismiss_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = strings.emergencyDismissLabel,
+                    tint = Color.White.copy(alpha = 0.85f),
+                    modifier = Modifier.size(18.dp)
+                )
             }
         }
     }
@@ -1257,14 +1403,16 @@ private fun QuickCityLiquidPill(
 private fun DannyWeatherBottomBar(
     selectedTab: Int,
     showWorldTab: Boolean,
+    isProUnlocked: Boolean,
     onTabSelected: (Int) -> Unit
 ) {
     val accentColor = LocalAppAccentColor.current
     val strings = LocalAppStrings.current
-    val tabs = remember(showWorldTab, strings) {
+    val forecastTabLabel = if (isProUnlocked) strings.tabFourteenDays else strings.tabSevenDays
+    val tabs = remember(showWorldTab, forecastTabLabel, strings) {
         buildList {
             add(Triple(0, strings.tabToday, Icons.Rounded.Cloud))
-            add(Triple(1, strings.tabSevenDays, Icons.Rounded.CalendarMonth))
+            add(Triple(1, forecastTabLabel, Icons.Rounded.CalendarMonth))
             if (showWorldTab) {
                 add(Triple(2, strings.tabWorldCities, Icons.Rounded.Public))
             }

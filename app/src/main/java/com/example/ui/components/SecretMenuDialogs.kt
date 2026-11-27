@@ -32,10 +32,12 @@ import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeveloperMode
+import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.NewReleases
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.RestartAlt
@@ -44,6 +46,7 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -91,8 +94,10 @@ import com.example.data.model.ReleaseUpdateNotice
 import com.example.data.model.STRYI_CITY
 import com.example.data.model.SkyType
 import com.example.data.model.WeatherHomeBlock
+import com.example.data.repository.CloudSecurityAlert
 import com.example.data.repository.CloudVipAccessEntry
 import com.example.ui.viewmodel.WeatherViewModel
+import com.example.util.SecurityWebhookReporter
 import java.security.MessageDigest
 
 object SecretCredentials {
@@ -394,8 +399,15 @@ fun SecretDeveloperMenuDialog(
     cloudUserEmail: String? = null,
     isCloudSyncing: Boolean = false,
     vipEntries: List<CloudVipAccessEntry> = emptyList(),
+    emergencyAlertMessage: String = "",
+    securityAlerts: List<CloudSecurityAlert> = emptyList(),
     onAddVipEmail: (String) -> Unit = {},
     onRemoveVipEmail: (String) -> Unit = {},
+    onPublishEmergencyBroadcast: (String) -> Unit = {},
+    onClearEmergencyBroadcast: () -> Unit = {},
+    onDeleteSecurityAlert: (String) -> Unit = {},
+    onTriggerTestEmergency: () -> Unit = {},
+    onOpenEmergencyEmail: () -> Unit = {},
     onSignInWithGoogle: () -> Unit = {},
     onToggleAdminLegacyFrameless: (Boolean) -> Unit,
     onUpdateAppTitle: (String) -> Unit,
@@ -443,6 +455,13 @@ fun SecretDeveloperMenuDialog(
         )
     }
     var vipEmailInput by remember { mutableStateOf("") }
+    var emergencyBroadcastInput by remember { mutableStateOf(emergencyAlertMessage) }
+
+    LaunchedEffect(emergencyAlertMessage) {
+        if (emergencyAlertMessage.isNotBlank()) {
+            emergencyBroadcastInput = emergencyAlertMessage
+        }
+    }
 
     LaunchedEffect(releaseUpdateNotice.targetVersion, releaseUpdateNotice.releaseNotes) {
         if (releaseUpdateNotice.targetVersion.isNotBlank()) {
@@ -1352,6 +1371,211 @@ fun SecretDeveloperMenuDialog(
                                                 Icon(
                                                     imageVector = Icons.Rounded.Delete,
                                                     contentDescription = "Видалити ${entry.email}",
+                                                    tint = Color(0xFFFF8A80),
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Екстрені сповіщення + Пошта адміна (dendevstudio26@gmail.com)
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(Color(0x24EF4444))
+                                    .border(
+                                        width = 0.9.dp,
+                                        color = Color(0x55FCA5A5),
+                                        shape = RoundedCornerShape(16.dp)
+                                    )
+                                    .padding(12.dp)
+                                    .testTag("admin_emergency_section"),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Warning,
+                                        contentDescription = null,
+                                        tint = Color(0xFFFCA5A5),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = "Екстрені сповіщення",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFFFEE2E2)
+                                    )
+                                }
+
+                                Text(
+                                    text = "Пошта студії: ${SecurityWebhookReporter.EMERGENCY_ALERT_EMAIL} • Штормові push-сповіщення та журнал тривог підключено",
+                                    fontSize = 11.sp,
+                                    color = Color.White.copy(alpha = 0.85f),
+                                    lineHeight = 15.sp
+                                )
+
+                                OutlinedTextField(
+                                    value = emergencyBroadcastInput,
+                                    onValueChange = { emergencyBroadcastInput = it },
+                                    label = { Text("Текст екстреного оголошення") },
+                                    placeholder = { Text("Напр. Увага! Сильний шторм...") },
+                                    minLines = 2,
+                                    maxLines = 3,
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = studioTextFieldColors(accentColor),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("admin_emergency_input")
+                                )
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Button(
+                                        onClick = { onPublishEmergencyBroadcast(emergencyBroadcastInput) },
+                                        enabled = !isCloudSyncing,
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = Color(0xFFEF4444),
+                                            contentColor = Color.White
+                                        ),
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier
+                                            .weight(1.4f)
+                                            .testTag("admin_send_emergency_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.NotificationsActive,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text(
+                                            text = "Надіслати всім",
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+
+                                    if (emergencyAlertMessage.isNotBlank()) {
+                                        OutlinedButton(
+                                            onClick = onClearEmergencyBroadcast,
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier
+                                                .weight(0.9f)
+                                                .testTag("admin_clear_emergency_button")
+                                        ) {
+                                            Text(
+                                                text = "Приховати",
+                                                fontSize = 11.sp,
+                                                color = Color.White,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    OutlinedButton(
+                                        onClick = onTriggerTestEmergency,
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("admin_test_emergency_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.NotificationsActive,
+                                            contentDescription = null,
+                                            tint = Color(0xFFFCA5A5),
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = "Тест push",
+                                            fontSize = 11.sp,
+                                            color = Color.White,
+                                            maxLines = 1
+                                        )
+                                    }
+
+                                    OutlinedButton(
+                                        onClick = onOpenEmergencyEmail,
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier
+                                            .weight(1.2f)
+                                            .testTag("admin_emergency_email_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Email,
+                                            contentDescription = null,
+                                            tint = accentColor,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = "Лист на пошту",
+                                            fontSize = 11.sp,
+                                            color = Color.White,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+
+                                if (securityAlerts.isNotEmpty()) {
+                                    HorizontalDivider(color = Color(0x33FFFFFF), thickness = 0.6.dp)
+                                    Text(
+                                        text = "Журнал екстрених подій (${securityAlerts.size})",
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color(0xFFFCA5A5)
+                                    )
+                                    securityAlerts.take(5).forEach { alert ->
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(Color(0x330F172A))
+                                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = alert.eventType,
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = accentColor,
+                                                    maxLines = 1
+                                                )
+                                                Text(
+                                                    text = alert.message,
+                                                    fontSize = 11.sp,
+                                                    color = Color.White.copy(alpha = 0.9f),
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            IconButton(
+                                                onClick = { onDeleteSecurityAlert(alert.id) },
+                                                modifier = Modifier
+                                                    .size(48.dp)
+                                                    .testTag("delete_security_alert_${alert.id}")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Delete,
+                                                    contentDescription = "Видалити подію",
                                                     tint = Color(0xFFFF8A80),
                                                     modifier = Modifier.size(16.dp)
                                                 )

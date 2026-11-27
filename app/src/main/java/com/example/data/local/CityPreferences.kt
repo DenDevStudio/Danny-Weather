@@ -262,6 +262,32 @@ object CityPreferences {
     private const val KEY_PRO_SUBSCRIBED = "danny_weather_pro_subscribed"
     private const val KEY_VIP_WHITELISTED_CACHE = "danny_weather_vip_whitelisted_cache"
     private const val KEY_CONNECTED_UPDATE_NOTIF_KEY = "connected_account_update_notif_key"
+    private const val KEY_DISMISSED_EMERGENCY_ID = "dismissed_emergency_alert_id"
+    private const val KEY_LAST_WEATHER_EMERGENCY_KEY = "last_weather_emergency_notif_key"
+
+    fun getDismissedEmergencyId(context: Context): String {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_DISMISSED_EMERGENCY_ID, "") ?: ""
+    }
+
+    fun saveDismissedEmergencyId(context: Context, emergencyId: String) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_DISMISSED_EMERGENCY_ID, emergencyId)
+            .apply()
+    }
+
+    fun hasNotifiedWeatherEmergency(context: Context, key: String): Boolean {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_LAST_WEATHER_EMERGENCY_KEY, null) == key
+    }
+
+    fun markWeatherEmergencyNotified(context: Context, key: String) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_LAST_WEATHER_EMERGENCY_KEY, key)
+            .apply()
+    }
 
     fun hasNotifiedConnectedAccount(context: Context, key: String): Boolean {
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

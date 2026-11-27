@@ -5,7 +5,7 @@
     <string name="refresh">Оновити</string>
     <string name="feels_like">Відчувається як</string>
     <string name="hourly_forecast">Погодинний прогноз</string>
-    <string name="daily_forecast">Прогноз на 14 днів</string>
+    <string name="daily_forecast">Прогноз на 7 днів</string>
     <string name="air_quality">Якість повітря (AQI)</string>
     <string name="wind">Вітер</string>
     <string name="humidity">Вологість</string>

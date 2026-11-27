@@ -8,6 +8,8 @@ import com.example.data.model.AppAccentTheme
 import com.example.data.model.City
 import com.example.data.model.WeatherHomeBlock
 import com.example.data.model.WorldRegion
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 enum class AppLanguage(
@@ -199,6 +201,7 @@ data class AppStrings(
     // Tabs & Header
     val tabToday: String,
     val tabSevenDays: String,
+    val tabFourteenDays: String,
     val tabWorldCities: String,
     val tabSettings: String,
     val primaryCityBadge: String,
@@ -224,6 +227,7 @@ data class AppStrings(
     val nowLabel: String,
     val precipChanceCd: String,
     val sevenDayForecastPrefix: String,
+    val fourteenDayForecastPrefix: String,
     val todayLabel: String,
     // Metrics
     val metricWindTitle: String,
@@ -338,7 +342,17 @@ data class AppStrings(
     val cloudAccountConnectedTitle: String,
     val cloudAccountDisconnectedTitle: String,
     val cloudAccountSwitchButton: String,
-    val cloudAccountOneTapHint: String
+    val cloudAccountOneTapHint: String,
+    // Emergency Alerts
+    val emergencyBannerBadge: String,
+    val emergencyWeatherTitle: String,
+    val emergencyThunderstormBody: String,
+    val emergencyHeavyRainBody: String,
+    val emergencyHighWindBody: String,
+    val emergencyExtremeHeatBody: String,
+    val emergencyExtremeColdBody: String,
+    val emergencyBadAqiBody: String,
+    val emergencyDismissLabel: String
 ) {
     companion object {
         fun forLanguage(language: AppLanguage): AppStrings = when (language) {
@@ -353,7 +367,8 @@ data class AppStrings(
         private fun ukrainian() = AppStrings(
             language = AppLanguage.UKRAINIAN,
             tabToday = "Сьогодні",
-            tabSevenDays = "14 Днів",
+            tabSevenDays = "7 Днів",
+            tabFourteenDays = "14 Днів",
             tabWorldCities = "Міста світу",
             tabSettings = "Одиниці",
             primaryCityBadge = "Головне місто",
@@ -375,7 +390,8 @@ data class AppStrings(
             hourlyTitle = "Погодинний прогноз",
             nowLabel = "Зараз",
             precipChanceCd = "Ймовірність опадів",
-            sevenDayForecastPrefix = "Прогноз на 14 днів",
+            sevenDayForecastPrefix = "Прогноз на 7 днів",
+            fourteenDayForecastPrefix = "Прогноз на 14 днів",
             todayLabel = "Сьогодні",
             metricWindTitle = "ВІТЕР",
             windDirectionCd = "Напрямок вітру",
@@ -484,13 +500,23 @@ data class AppStrings(
             cloudAccountConnectedTitle = "Хмарний акаунт підключено",
             cloudAccountDisconnectedTitle = "Швидкий вхід у хмарне сховище",
             cloudAccountSwitchButton = "Змінити акаунт",
-            cloudAccountOneTapHint = "Вхід в 1 дотик для доступу до хмарного сховища та сповіщень про оновлення"
+            cloudAccountOneTapHint = "Вхід в 1 дотик для доступу до хмарного сховища та сповіщень про оновлення",
+            emergencyBannerBadge = "Екстрене повідомлення",
+            emergencyWeatherTitle = "Штормове попередження",
+            emergencyThunderstormBody = "Зафіксовано грозу. Залишайтесь у безпечному приміщенні.",
+            emergencyHeavyRainBody = "Очікуються сильні опади. Будьте обережні на дорогах.",
+            emergencyHighWindBody = "Штормові пориви вітру понад 55 км/год.",
+            emergencyExtremeHeatBody = "Екстремальна спека (понад +36°C). Пийте більше води.",
+            emergencyExtremeColdBody = "Сильний мороз (нижче -18°C). Одягайтесь тепліше.",
+            emergencyBadAqiBody = "Високе забруднення повітря (AQI ≥ 100). Обмежте перебування надворі.",
+            emergencyDismissLabel = "Приховати"
         )
 
         private fun english() = AppStrings(
             language = AppLanguage.ENGLISH,
             tabToday = "Today",
-            tabSevenDays = "14 Days",
+            tabSevenDays = "7 Days",
+            tabFourteenDays = "14 Days",
             tabWorldCities = "World",
             tabSettings = "Units",
             primaryCityBadge = "Primary city",
@@ -512,7 +538,8 @@ data class AppStrings(
             hourlyTitle = "Hourly forecast",
             nowLabel = "Now",
             precipChanceCd = "Precipitation chance",
-            sevenDayForecastPrefix = "14-day forecast",
+            sevenDayForecastPrefix = "7-day forecast",
+            fourteenDayForecastPrefix = "14-day forecast",
             todayLabel = "Today",
             metricWindTitle = "WIND",
             windDirectionCd = "Wind direction",
@@ -621,13 +648,23 @@ data class AppStrings(
             cloudAccountConnectedTitle = "Cloud account connected",
             cloudAccountDisconnectedTitle = "Quick Cloud Sign-In",
             cloudAccountSwitchButton = "Switch account",
-            cloudAccountOneTapHint = "One-tap access to your cloud account and update notifications"
+            cloudAccountOneTapHint = "One-tap access to your cloud account and update notifications",
+            emergencyBannerBadge = "Emergency Alert",
+            emergencyWeatherTitle = "Severe Weather Alert",
+            emergencyThunderstormBody = "Thunderstorm activity detected. Stay indoors and stay safe.",
+            emergencyHeavyRainBody = "Heavy precipitation expected. Use caution when traveling.",
+            emergencyHighWindBody = "High wind gusts exceeding 55 km/h.",
+            emergencyExtremeHeatBody = "Extreme heat (above 36°C). Stay hydrated and avoid direct sun.",
+            emergencyExtremeColdBody = "Extreme cold (below -18°C). Dress warmly and limit exposure.",
+            emergencyBadAqiBody = "Unhealthy air quality (AQI >= 100). Limit outdoor exertion.",
+            emergencyDismissLabel = "Dismiss"
         )
 
         private fun polish() = english().copy(
             language = AppLanguage.POLISH,
             tabToday = "Dziś",
-            tabSevenDays = "14 Dni",
+            tabSevenDays = "7 Dni",
+            tabFourteenDays = "14 Dni",
             tabWorldCities = "Świat",
             tabSettings = "Jednostki",
             primaryCityBadge = "Główne miasto",
@@ -642,7 +679,8 @@ data class AppStrings(
             updatedPrefix = "Zaktualizowano:",
             hourlyTitle = "Prognoza godzinowa",
             nowLabel = "Teraz",
-            sevenDayForecastPrefix = "Prognoza 14-dniowa",
+            sevenDayForecastPrefix = "Prognoza 7-dniowa",
+            fourteenDayForecastPrefix = "Prognoza 14-dniowa",
             todayLabel = "Dziś",
             metricWindTitle = "WIATR",
             metricHumidityTitle = "WILGOTNOŚĆ",
@@ -681,13 +719,23 @@ data class AppStrings(
             cloudAccountConnectedTitle = "Konto w chmurze połączone",
             cloudAccountDisconnectedTitle = "Szybkie logowanie do chmury",
             cloudAccountSwitchButton = "Zmień konto",
-            cloudAccountOneTapHint = "Dostęp jednym dotknięciem do chmury i powiadomień o aktualizacjach"
+            cloudAccountOneTapHint = "Dostęp jednym dotknięciem do chmury i powiadomień o aktualizacjach",
+            emergencyBannerBadge = "Alert awaryjny",
+            emergencyWeatherTitle = "Ostrzeżenie pogodowe",
+            emergencyThunderstormBody = "Wykryto burzę. Pozostań w bezpiecznym pomieszczeniu.",
+            emergencyHeavyRainBody = "Spodziewane intensywne opady. Zachowaj ostrożność.",
+            emergencyHighWindBody = "Silne porywy wiatru powyżej 55 km/h.",
+            emergencyExtremeHeatBody = "Ekstremalny upał (powyżej 36°C). Pamiętaj o nawodnieniu.",
+            emergencyExtremeColdBody = "Silny mróz (poniżej -18°C). Ubierz się ciepło.",
+            emergencyBadAqiBody = "Zła jakość powietrza (AQI ≥ 100). Ogranicz aktywność na zewnątrz.",
+            emergencyDismissLabel = "Ukryj"
         )
 
         private fun german() = english().copy(
             language = AppLanguage.GERMAN,
             tabToday = "Heute",
-            tabSevenDays = "14 Tage",
+            tabSevenDays = "7 Tage",
+            tabFourteenDays = "14 Tage",
             tabWorldCities = "Welt",
             tabSettings = "Einheiten",
             primaryCityBadge = "Hauptstadt",
@@ -699,7 +747,8 @@ data class AppStrings(
             updatedPrefix = "Aktualisiert:",
             hourlyTitle = "Stündliche Vorhersage",
             nowLabel = "Jetzt",
-            sevenDayForecastPrefix = "14-Tage-Vorhersage",
+            sevenDayForecastPrefix = "7-Tage-Vorhersage",
+            fourteenDayForecastPrefix = "14-Tage-Vorhersage",
             todayLabel = "Heute",
             metricWindTitle = "WIND",
             metricHumidityTitle = "LUFTFEUCHTIGKEIT",
@@ -735,13 +784,23 @@ data class AppStrings(
             cloudAccountConnectedTitle = "Cloud-Konto verbunden",
             cloudAccountDisconnectedTitle = "Schnelle Cloud-Anmeldung",
             cloudAccountSwitchButton = "Konto wechseln",
-            cloudAccountOneTapHint = "Ein-Tipp-Zugriff auf dein Cloud-Konto und Update-Hinweise"
+            cloudAccountOneTapHint = "Ein-Tipp-Zugriff auf dein Cloud-Konto und Update-Hinweise",
+            emergencyBannerBadge = "Notfallmeldung",
+            emergencyWeatherTitle = "Unwetterwarnung",
+            emergencyThunderstormBody = "Gewitter erkannt. Bitte bleiben Sie im Gebäude.",
+            emergencyHeavyRainBody = "Starker Niederschlag erwartet. Bitte vorsichtig fahren.",
+            emergencyHighWindBody = "Sturmböen über 55 km/h gemeldet.",
+            emergencyExtremeHeatBody = "Extreme Hitze (über 36°C). Ausreichend trinken.",
+            emergencyExtremeColdBody = "Starke Kälte (unter -18°C). Warm anziehen.",
+            emergencyBadAqiBody = "Schlechte Luftqualität (AQI ≥ 100). Aufenthalt im Freien begrenzen.",
+            emergencyDismissLabel = "Ausblenden"
         )
 
         private fun spanish() = english().copy(
             language = AppLanguage.SPANISH,
             tabToday = "Hoy",
-            tabSevenDays = "14 Días",
+            tabSevenDays = "7 Días",
+            tabFourteenDays = "14 Días",
             tabWorldCities = "Mundo",
             tabSettings = "Unidades",
             primaryCityBadge = "Ciudad principal",
@@ -753,7 +812,8 @@ data class AppStrings(
             updatedPrefix = "Actualizado:",
             hourlyTitle = "Pronóstico por hora",
             nowLabel = "Ahora",
-            sevenDayForecastPrefix = "Pronóstico de 14 días",
+            sevenDayForecastPrefix = "Pronóstico de 7 días",
+            fourteenDayForecastPrefix = "Pronóstico de 14 días",
             todayLabel = "Hoy",
             metricWindTitle = "VIENTO",
             metricHumidityTitle = "HUMEDAD",
@@ -789,13 +849,23 @@ data class AppStrings(
             cloudAccountConnectedTitle = "Cuenta en la nube conectada",
             cloudAccountDisconnectedTitle = "Inicio rápido en la nube",
             cloudAccountSwitchButton = "Cambiar cuenta",
-            cloudAccountOneTapHint = "Acceso con un toque a tu cuenta en la nube y avisos de actualización"
+            cloudAccountOneTapHint = "Acceso con un toque a tu cuenta en la nube y avisos de actualización",
+            emergencyBannerBadge = "Alerta de emergencia",
+            emergencyWeatherTitle = "Alerta meteorológica",
+            emergencyThunderstormBody = "Tormenta eléctrica detectada. Permanece en un lugar seguro.",
+            emergencyHeavyRainBody = "Se esperan lluvias intensas. Ten precaución al viajar.",
+            emergencyHighWindBody = "Ráfagas de viento fuertes superiores a 55 km/h.",
+            emergencyExtremeHeatBody = "Calor extremo (más de 36°C). Mantente hidratado.",
+            emergencyExtremeColdBody = "Frío extremo (menos de -18°C). Abrígate bien.",
+            emergencyBadAqiBody = "Mala calidad del aire (AQI ≥ 100). Reduce actividades al aire libre.",
+            emergencyDismissLabel = "Ocultar"
         )
 
         private fun french() = english().copy(
             language = AppLanguage.FRENCH,
             tabToday = "Aujourd'hui",
-            tabSevenDays = "14 Jours",
+            tabSevenDays = "7 Jours",
+            tabFourteenDays = "14 Jours",
             tabWorldCities = "Monde",
             tabSettings = "Unités",
             primaryCityBadge = "Ville principale",
@@ -807,7 +877,8 @@ data class AppStrings(
             updatedPrefix = "Mis à jour :",
             hourlyTitle = "Prévisions horaires",
             nowLabel = "Maintenant",
-            sevenDayForecastPrefix = "Prévisions sur 14 jours",
+            sevenDayForecastPrefix = "Prévisions sur 7 jours",
+            fourteenDayForecastPrefix = "Prévisions sur 14 jours",
             todayLabel = "Aujourd'hui",
             metricWindTitle = "VENT",
             metricHumidityTitle = "HUMIDITÉ",
@@ -843,7 +914,16 @@ data class AppStrings(
             cloudAccountConnectedTitle = "Compte cloud connecté",
             cloudAccountDisconnectedTitle = "Connexion cloud rapide",
             cloudAccountSwitchButton = "Changer de compte",
-            cloudAccountOneTapHint = "Accès en un geste à votre compte cloud et aux alertes de mise à jour"
+            cloudAccountOneTapHint = "Accès en un geste à votre compte cloud et aux alertes de mise à jour",
+            emergencyBannerBadge = "Alerte d'urgence",
+            emergencyWeatherTitle = "Alerte météo sévère",
+            emergencyThunderstormBody = "Orage détecté. Restez à l'abri en sécurité.",
+            emergencyHeavyRainBody = "Fortes précipitations attendues. Soyez prudent sur la route.",
+            emergencyHighWindBody = "Rafales de vent violentes dépassant 55 km/h.",
+            emergencyExtremeHeatBody = "Chaleur extrême (plus de 36°C). Hydratez-vous régulièrement.",
+            emergencyExtremeColdBody = "Froid extrême (moins de -18°C). Couvrez-vous bien.",
+            emergencyBadAqiBody = "Mauvaise qualité de l'air (AQI ≥ 100). Limitez les sorties.",
+            emergencyDismissLabel = "Masquer"
         )
     }
 }
@@ -875,6 +955,16 @@ fun filterCitiesLocally(
     }
 }
 
+private fun parseIsoDateCompat(isoDate: String): Date? {
+    return try {
+        SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+            isLenient = false
+        }.parse(isoDate)
+    } catch (_: Exception) {
+        null
+    }
+}
+
 fun formatLocalizedDayOfWeek(
     isoDate: String,
     fallbackDayUk: String,
@@ -883,9 +973,10 @@ fun formatLocalizedDayOfWeek(
 ): String {
     if (isToday || fallbackDayUk == "Сьогодні") return strings.todayLabel
     if (strings.language == AppLanguage.UKRAINIAN || isoDate.isBlank()) return fallbackDayUk
+    val parsed = parseIsoDateCompat(isoDate) ?: return fallbackDayUk
     return try {
-        val ld = java.time.LocalDate.parse(isoDate)
-        ld.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, strings.language.locale)
+        SimpleDateFormat("EEEE", strings.language.locale)
+            .format(parsed)
             .replaceFirstChar { if (it.isLowerCase()) it.titlecase(strings.language.locale) else it.toString() }
     } catch (_: Exception) {
         fallbackDayUk
@@ -898,9 +989,9 @@ fun formatLocalizedDateLabel(
     language: AppLanguage
 ): String {
     if (language == AppLanguage.UKRAINIAN || isoDate.isBlank()) return fallbackDateLabel
+    val parsed = parseIsoDateCompat(isoDate) ?: return fallbackDateLabel
     return try {
-        val ld = java.time.LocalDate.parse(isoDate)
-        ld.format(java.time.format.DateTimeFormatter.ofPattern("d MMM", language.locale))
+        SimpleDateFormat("d MMM", language.locale).format(parsed)
     } catch (_: Exception) {
         fallbackDateLabel
     }

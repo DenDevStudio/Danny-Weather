@@ -18,9 +18,8 @@ import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.time.LocalDate
-import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
+import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Locale
 
 class WeatherRepository(
@@ -442,27 +441,30 @@ class WeatherRepository(
 
     private fun formatHourLabel(isoString: String): String {
         return try {
-            val ldt = LocalDateTime.parse(isoString)
-            ldt.format(DateTimeFormatter.ofPattern("HH:mm"))
-        } catch (e: Exception) {
+            val parser = SimpleDateFormat("yyyy-MM-dd'T'HH:mm", Locale.US).apply { isLenient = false }
+            val date = parser.parse(isoString) ?: return isoString.takeLast(5)
+            SimpleDateFormat("HH:mm", Locale.US).format(date)
+        } catch (_: Exception) {
             isoString.takeLast(5)
         }
     }
 
     private fun formatIsoTime(isoString: String): String {
         return try {
-            val ldt = LocalDateTime.parse(isoString)
-            ldt.format(DateTimeFormatter.ofPattern("HH:mm"))
-        } catch (e: Exception) {
+            val parser = SimpleDateFormat("yyyy-MM-dd'T'HH:mm", Locale.US).apply { isLenient = false }
+            val date = parser.parse(isoString) ?: return isoString.takeLast(5)
+            SimpleDateFormat("HH:mm", Locale.US).format(date)
+        } catch (_: Exception) {
             isoString.takeLast(5)
         }
     }
 
     private fun formatDateLabel(dateString: String): String {
         return try {
-            val ld = LocalDate.parse(dateString)
-            ld.format(DateTimeFormatter.ofPattern("d MMM", Locale("uk")))
-        } catch (e: Exception) {
+            val parser = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }
+            val date = parser.parse(dateString) ?: return dateString
+            SimpleDateFormat("d MMM", Locale.forLanguageTag("uk")).format(date)
+        } catch (_: Exception) {
             dateString
         }
     }
@@ -470,18 +472,20 @@ class WeatherRepository(
     private fun formatDayOfWeekUk(dateString: String, isToday: Boolean): String {
         if (isToday) return "Сьогодні"
         return try {
-            val ld = LocalDate.parse(dateString)
-            when (ld.dayOfWeek.value) {
-                1 -> "Понеділок"
-                2 -> "Вівторок"
-                3 -> "Середа"
-                4 -> "Четвер"
-                5 -> "Пʼятниця"
-                6 -> "Субота"
-                7 -> "Неділя"
+            val parser = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }
+            val date = parser.parse(dateString) ?: return dateString
+            val cal = Calendar.getInstance().apply { time = date }
+            when (cal.get(Calendar.DAY_OF_WEEK)) {
+                Calendar.MONDAY -> "Понеділок"
+                Calendar.TUESDAY -> "Вівторок"
+                Calendar.WEDNESDAY -> "Середа"
+                Calendar.THURSDAY -> "Четвер"
+                Calendar.FRIDAY -> "Пʼятниця"
+                Calendar.SATURDAY -> "Субота"
+                Calendar.SUNDAY -> "Неділя"
                 else -> ""
             }
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             dateString
         }
     }

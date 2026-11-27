@@ -2,7 +2,7 @@
   "entities": {
     "AppRelease": {
       "title": "AppRelease",
-      "description": "Publicly readable cloud release and realtime accent theme config broadcast from DenDev Studio.",
+      "description": "Publicly readable cloud release, realtime accent theme, and emergency alert config broadcast from DenDev Studio.",
       "type": "object",
       "properties": {
         "authorId": {
@@ -24,6 +24,14 @@
         "accentTheme": {
           "type": "string",
           "description": "Realtime accent color theme enum key (e.g., GOLD, SKY, EMERALD, LAVENDER, CORAL, CRYSTAL)."
+        },
+        "emergencyMessage": {
+          "type": "string",
+          "description": "Optional urgent/emergency broadcast text pushed in real time to all devices."
+        },
+        "emergencyId": {
+          "type": "string",
+          "description": "Unique identifier for the active emergency broadcast to deduplicate notifications."
         },
         "isAvailable": {
           "type": "boolean",
@@ -75,6 +83,46 @@
         "createdAt"
       ]
     },
+    "SecurityAlert": {
+      "title": "SecurityAlert",
+      "description": "Emergency/security alert entry routed to dendevstudio26@gmail.com and viewable only by verified admins.",
+      "type": "object",
+      "properties": {
+        "authorId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the client reporting the security or emergency event."
+        },
+        "eventType": {
+          "type": "string",
+          "description": "Type of emergency alert (e.g., failed_admin_login, emergency_report)."
+        },
+        "recipientEmail": {
+          "type": "string",
+          "description": "Designated studio alert email (dendevstudio26@gmail.com)."
+        },
+        "message": {
+          "type": "string",
+          "description": "Detailed emergency notification payload."
+        },
+        "appVersion": {
+          "type": "string",
+          "description": "Installed application version."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the emergency alert was recorded."
+        }
+      },
+      "required": [
+        "authorId",
+        "eventType",
+        "recipientEmail",
+        "message",
+        "appVersion",
+        "createdAt"
+      ]
+    },
     "AdminRole": {
       "title": "AdminRole",
       "description": "Server-managed role marker granting release management access.",
@@ -90,11 +138,15 @@
   "firestore": {
     "/app_releases/{releaseId}": {
       "schema": { "$ref": "#/entities/AppRelease" },
-      "description": "Publicly readable release announcements and realtime accent theme config (canonical document id: latest), managed exclusively by DenDev Studio admins."
+      "description": "Publicly readable release announcements, realtime accent theme config, and emergency broadcasts (canonical document id: latest), managed exclusively by DenDev Studio admins."
     },
     "/vip_access/{vipId}": {
       "schema": { "$ref": "#/entities/VipAccessEntry" },
       "description": "VIP email whitelist managed by admins; each verified signed-in user may only query their own normalized email."
+    },
+    "/security_alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/SecurityAlert" },
+      "description": "Security & emergency alerts targeted to dendevstudio26@gmail.com; signed-in clients can report alerts, only verified admins can read or delete."
     },
     "/admins/{adminUid}": {
       "schema": { "$ref": "#/entities/AdminRole" },

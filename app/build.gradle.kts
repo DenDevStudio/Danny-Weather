@@ -15,7 +15,7 @@ android {
 
   defaultConfig {
     applicationId = "com.dendevstudio.dannyweather"
-    minSdk = 24
+    minSdk = 23
     targetSdk = 36
     versionCode = 3
     versionName = "2.0"

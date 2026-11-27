@@ -37,7 +37,10 @@ service cloud.firestore {
 
     function isBootstrapAdmin() {
       return hasVerifiedEmail() &&
-             request.auth.token.email.lower() == 'danyloandtadik@gmail.com';
+             request.auth.token.email.lower() in [
+               'danyloandtadik@gmail.com',
+               'dendevstudio26@gmail.com'
+             ];
     }
 
     function isAdmin() {
@@ -59,6 +62,8 @@ service cloud.firestore {
              data.appTitle.size() >= 1 &&
              data.appTitle.size() <= 40 &&
              (!('accentTheme' in data) || (data.accentTheme is string && data.accentTheme.size() >= 1 && data.accentTheme.size() <= 32)) &&
+             (!('emergencyMessage' in data) || (data.emergencyMessage is string && data.emergencyMessage.size() <= 500)) &&
+             (!('emergencyId' in data) || (data.emergencyId is string && data.emergencyId.size() <= 64)) &&
              data.isAvailable is bool &&
              data.createdAt is timestamp &&
              data.createdAt <= request.time &&
@@ -78,6 +83,25 @@ service cloud.firestore {
              data.createdAt <= request.time;
     }
 
+    function isValidSecurityAlert(data) {
+      return data.authorId is string &&
+             data.authorId.size() >= 1 &&
+             data.authorId.size() <= 128 &&
+             data.eventType is string &&
+             data.eventType.size() >= 1 &&
+             data.eventType.size() <= 64 &&
+             data.recipientEmail is string &&
+             data.recipientEmail == 'dendevstudio26@gmail.com' &&
+             data.message is string &&
+             data.message.size() >= 1 &&
+             data.message.size() <= 500 &&
+             data.appVersion is string &&
+             data.appVersion.size() >= 1 &&
+             data.appVersion.size() <= 32 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time;
+    }
+
     // --- Admin Allowlist (Read self only; never client-writable) ---
     match /admins/{adminUid} {
       allow get: if isSignedIn() && isValidId(adminUid) && request.auth.uid == adminUid;
@@ -85,8 +109,8 @@ service cloud.firestore {
       allow create, update, delete: if false;
     }
 
-    // --- Public Cloud Release & Realtime Accent Theme Config ---
-    // Unauthenticated & signed-in users can receive release notes & live accentTheme changes;
+    // --- Public Cloud Release, Realtime Accent Theme & Emergency Broadcast ---
+    // Unauthenticated & signed-in users can receive release notes, theme changes & emergency broadcasts;
     // all mutations strictly require a verified admin account.
     match /app_releases/{releaseId} {
       allow get: if isValidId(releaseId);
@@ -102,7 +126,7 @@ service cloud.firestore {
                          'authorId', 'targetVersion', 'releaseNotes', 'appTitle', 'isAvailable', 'createdAt', 'updatedAt'
                        ]) &&
                        incoming().keys().hasOnly([
-                         'authorId', 'targetVersion', 'releaseNotes', 'appTitle', 'accentTheme', 'isAvailable', 'createdAt', 'updatedAt'
+                         'authorId', 'targetVersion', 'releaseNotes', 'appTitle', 'accentTheme', 'emergencyMessage', 'emergencyId', 'isAvailable', 'createdAt', 'updatedAt'
                        ]) &&
                        isAdmin();
 
@@ -112,7 +136,7 @@ service cloud.firestore {
                        incoming().authorId == existing().authorId &&
                        incoming().createdAt == existing().createdAt &&
                        incoming().diff(existing()).affectedKeys().hasOnly([
-                         'targetVersion', 'releaseNotes', 'appTitle', 'accentTheme', 'isAvailable', 'updatedAt'
+                         'targetVersion', 'releaseNotes', 'appTitle', 'accentTheme', 'emergencyMessage', 'emergencyId', 'isAvailable', 'updatedAt'
                        ]) &&
                        isAdmin();
 
@@ -144,6 +168,28 @@ service cloud.firestore {
 
       allow delete: if isSignedIn() &&
                        isValidId(vipId) &&
+                       isAdmin();
+    }
+
+    // --- Emergency & Security Alerts (Routed to dendevstudio26@gmail.com) ---
+    match /security_alerts/{alertId} {
+      allow get, list: if isAdmin();
+
+      allow create: if isSignedIn() &&
+                       isValidId(alertId) &&
+                       isValidSecurityAlert(incoming()) &&
+                       incoming().authorId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'authorId', 'eventType', 'recipientEmail', 'message', 'appVersion', 'createdAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'authorId', 'eventType', 'recipientEmail', 'message', 'appVersion', 'createdAt'
+                       ]);
+
+      allow update: if false;
+
+      allow delete: if isSignedIn() &&
+                       isValidId(alertId) &&
                        isAdmin();
     }
   }

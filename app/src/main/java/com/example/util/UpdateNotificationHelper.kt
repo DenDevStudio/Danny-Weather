@@ -19,7 +19,9 @@ import com.example.ui.i18n.AppStrings
 object UpdateNotificationHelper {
 
     private const val CHANNEL_ID = "danny_weather_updates"
+    private const val CHANNEL_EMERGENCY_ID = "danny_weather_emergency"
     private const val NOTIFICATION_ID = 2104
+    private const val NOTIFICATION_EMERGENCY_ID = 2109
 
     fun playMarketWebUrl(packageName: String = BuildConfig.APPLICATION_ID): String =
         "https://play.google.com/store/apps/details?id=$packageName"
@@ -30,6 +32,49 @@ object UpdateNotificationHelper {
             context,
             Manifest.permission.POST_NOTIFICATIONS
         ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    fun showEmergencyNotification(
+        context: Context,
+        title: String,
+        message: String
+    ) {
+        if (!canPostNotifications(context)) return
+
+        val appContext = context.applicationContext
+        ensureEmergencyChannel(appContext)
+
+        val launchIntent = appContext.packageManager.getLaunchIntentForPackage(appContext.packageName)?.apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        }
+        val pendingIntent = if (launchIntent != null) {
+            PendingIntent.getActivity(
+                appContext,
+                NOTIFICATION_EMERGENCY_ID,
+                launchIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        } else {
+            null
+        }
+
+        val builder = NotificationCompat.Builder(appContext, CHANNEL_EMERGENCY_ID)
+            .setSmallIcon(R.drawable.ic_update_notification)
+            .setContentTitle(title)
+            .setContentText(message)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setAutoCancel(true)
+        if (pendingIntent != null) {
+            builder.setContentIntent(pendingIntent)
+        }
+
+        try {
+            NotificationManagerCompat.from(appContext).notify(NOTIFICATION_EMERGENCY_ID, builder.build())
+        } catch (_: SecurityException) {
+            // Ignored gracefully if notification permission was revoked
+        }
     }
 
     fun showAccountUpdateNotification(
@@ -88,6 +133,20 @@ object UpdateNotificationHelper {
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
             description = strings.accountUpdateSubtitle
+        }
+        manager.createNotificationChannel(channel)
+    }
+
+    private fun ensureEmergencyChannel(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        val channel = NotificationChannel(
+            CHANNEL_EMERGENCY_ID,
+            "Екстрені повідомлення / Emergency Alerts",
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "Термінові погодні попередження та екстрені сповіщення (${SecurityWebhookReporter.EMERGENCY_ALERT_EMAIL})"
+            enableVibration(true)
         }
         manager.createNotificationChannel(channel)
     }

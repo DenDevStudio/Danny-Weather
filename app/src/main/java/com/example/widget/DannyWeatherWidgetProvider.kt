@@ -35,8 +35,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import java.time.LocalTime
-import java.time.format.DateTimeFormatter
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 
@@ -238,7 +239,7 @@ class DannyWeatherWidgetProvider : AppWidgetProvider() {
 
             var tempText = "—"
             var condText = tapToRefreshLabel(language)
-            var updatedTimeText = "↻ ${LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))}"
+            var updatedTimeText = "↻ ${SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())}"
 
             if (currentDto != null) {
                 val tempC = currentDto.temperature2m ?: 0.0

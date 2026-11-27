@@ -1,10 +1,13 @@
 package com.example.data.repository
 
 import android.content.Context
+import androidx.annotation.Keep
+import com.example.BuildConfig
 import com.example.R
 import com.example.data.model.AppAccentTheme
 import com.example.data.remote.OperationType
 import com.example.data.remote.handleFirestoreError
+import com.example.util.SecurityWebhookReporter
 import com.google.firebase.Firebase
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
@@ -28,6 +31,7 @@ import kotlinx.coroutines.tasks.await
 import java.security.MessageDigest
 import java.util.Locale
 
+@Keep
 @IgnoreExtraProperties
 data class CloudAppRelease(
     @DocumentId val id: String = "",
@@ -36,6 +40,8 @@ data class CloudAppRelease(
     val releaseNotes: String = "",
     val appTitle: String = "Danny Weather",
     val accentTheme: String = AppAccentTheme.GOLD.name,
+    val emergencyMessage: String = "",
+    val emergencyId: String = "",
     @get:PropertyName("isAvailable")
     @set:PropertyName("isAvailable")
     var isAvailable: Boolean = true,
@@ -43,11 +49,24 @@ data class CloudAppRelease(
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
 
+@Keep
 @IgnoreExtraProperties
 data class CloudVipAccessEntry(
     @DocumentId val id: String = "",
     val authorId: String = "",
     val email: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class CloudSecurityAlert(
+    @DocumentId val id: String = "",
+    val authorId: String = "",
+    val eventType: String = "",
+    val recipientEmail: String = SecurityWebhookReporter.EMERGENCY_ALERT_EMAIL,
+    val message: String = "",
+    val appVersion: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null
 )
 
@@ -337,10 +356,149 @@ class CloudReleaseRepository(
         }
     }
 
+    suspend fun publishEmergencyBroadcast(
+        message: String,
+        fallbackVersion: String = "2.0",
+        appTitle: String = "Danny Weather",
+        accentTheme: AppAccentTheme = AppAccentTheme.GOLD
+    ): Result<String> {
+        val docRef = db.collection(COLLECTION_RELEASES).document(LATEST_RELEASE_DOC_ID)
+        return try {
+            val uid = requireUserId()
+            val cleanMessage = message.trim().take(500)
+            require(cleanMessage.isNotBlank()) { "Повідомлення не може бути порожнім" }
+            val emergencyId = "em_${System.currentTimeMillis()}"
+            val existing = docRef.get().await()
+            if (existing.exists()) {
+                docRef.update(
+                    mapOf(
+                        "emergencyMessage" to cleanMessage,
+                        "emergencyId" to emergencyId,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            } else {
+                docRef.set(
+                    mapOf(
+                        "authorId" to uid,
+                        "targetVersion" to fallbackVersion.trim().take(32).ifBlank { "2.0" },
+                        "releaseNotes" to "",
+                        "appTitle" to appTitle.trim().take(40).ifBlank { "Danny Weather" },
+                        "accentTheme" to accentTheme.name.take(32),
+                        "emergencyMessage" to cleanMessage,
+                        "emergencyId" to emergencyId,
+                        "isAvailable" to false,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            Result.success(emergencyId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, docRef.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun clearEmergencyBroadcast(): Result<Unit> {
+        val docRef = db.collection(COLLECTION_RELEASES).document(LATEST_RELEASE_DOC_ID)
+        return try {
+            requireUserId()
+            val existing = docRef.get().await()
+            if (existing.exists()) {
+                docRef.update(
+                    mapOf(
+                        "emergencyMessage" to "",
+                        "emergencyId" to "",
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docRef.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun reportSecurityAlertToCloud(
+        eventType: String,
+        message: String
+    ): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(
+            IllegalStateException("Unauthenticated security alert skipped")
+        )
+        val alertId = "alert_${System.currentTimeMillis()}_${uid.take(8)}"
+        val docRef = db.collection(COLLECTION_SECURITY_ALERTS).document(alertId)
+        return try {
+            val payload = mapOf(
+                "authorId" to uid,
+                "eventType" to eventType.trim().take(64).ifBlank { "emergency_alert" },
+                "recipientEmail" to SecurityWebhookReporter.EMERGENCY_ALERT_EMAIL,
+                "message" to message.trim().take(500).ifBlank { "Emergency alert" },
+                "appVersion" to BuildConfig.VERSION_NAME.take(32),
+                "createdAt" to FieldValue.serverTimestamp()
+            )
+            docRef.set(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, docRef.path)
+            Result.failure(e)
+        }
+    }
+
+    fun observeSecurityAlerts(): Flow<List<CloudSecurityAlert>> = flow {
+        requireUserId()
+        emitAll(
+            db.collection(COLLECTION_SECURITY_ALERTS)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        CloudSecurityAlert::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ).sortedByDescending { it.createdAt?.seconds ?: 0L }
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val exceptionToLog = firestoreError ?: (error as? Exception)
+                    if (exceptionToLog != null) {
+                        handleFirestoreError(exceptionToLog, OperationType.LIST, COLLECTION_SECURITY_ALERTS)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    suspend fun deleteSecurityAlert(alertId: String): Result<Unit> {
+        val cleanId = alertId.trim()
+        if (cleanId.isBlank()) return Result.failure(IllegalArgumentException("Blank alert ID"))
+        val docRef = db.collection(COLLECTION_SECURITY_ALERTS).document(cleanId)
+        return try {
+            requireUserId()
+            docRef.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docRef.path)
+            Result.failure(e)
+        }
+    }
+
     companion object {
         const val COLLECTION_RELEASES = "app_releases"
         const val LATEST_RELEASE_DOC_ID = "latest"
         const val COLLECTION_VIP_ACCESS = "vip_access"
+        const val COLLECTION_SECURITY_ALERTS = "security_alerts"
         private val EMAIL_REGEX = Regex("""^[^\s@]+@[^\s@]+\.[^\s@]+$""")
 
         fun vipDocIdForEmail(rawEmail: String): String {

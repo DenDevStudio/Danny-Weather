@@ -85,8 +85,13 @@ fun DailyForecastSection(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
+                        val forecastPrefix = if (isProUnlocked) {
+                            strings.fourteenDayForecastPrefix
+                        } else {
+                            strings.sevenDayForecastPrefix
+                        }
                         Text(
-                            text = "${strings.sevenDayForecastPrefix} • $cityName",
+                            text = "$forecastPrefix • $cityName",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = Color.White
