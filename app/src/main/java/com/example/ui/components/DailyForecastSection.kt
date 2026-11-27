@@ -169,11 +169,6 @@ fun DailyForecastSection(
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White
                             )
-                            Text(
-                                text = strings.proLockBannerSubtitle,
-                                fontSize = 11.5.sp,
-                                color = Color.White.copy(alpha = 0.78f)
-                            )
                         }
                     }
 
