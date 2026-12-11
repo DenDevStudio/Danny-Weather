@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -197,27 +198,29 @@ fun SecretLoginDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .clip(RoundedCornerShape(28.dp))
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color(0xE6101B33),
-                            Color(0xEB0B1222)
+        AppleDialogReveal {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .clip(RoundedCornerShape(28.dp))
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color(0xE6101B33),
+                                Color(0xEB0B1222)
+                            )
                         )
                     )
-                )
-                .glassBorder(1.2.dp, Color(0x55FFFFFF), RoundedCornerShape(28.dp), frameless = false)
-                .padding(22.dp)
-                .testTag("secret_login_dialog")
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                    .glassBorder(1.2.dp, Color(0x55FFFFFF), RoundedCornerShape(28.dp), frameless = false)
+                    .animateContentSize(animationSpec = AppleMotion.fluidSpring())
+                    .padding(22.dp)
+                    .testTag("secret_login_dialog")
             ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -381,6 +384,7 @@ fun SecretLoginDialog(
             }
         }
     }
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -488,28 +492,30 @@ fun SecretDeveloperMenuDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 710.dp)
-                .padding(horizontal = 14.dp)
-                .clip(RoundedCornerShape(28.dp))
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color(0xF00F1930),
-                            Color(0xF5090F1D)
+        AppleDialogReveal {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 710.dp)
+                    .padding(horizontal = 14.dp)
+                    .clip(RoundedCornerShape(28.dp))
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color(0xF00F1930),
+                                Color(0xF5090F1D)
+                            )
                         )
                     )
-                )
-                .glassBorder(1.2.dp, accentColor.copy(alpha = 0.5f), RoundedCornerShape(28.dp), frameless)
-                .padding(18.dp)
-                .testTag("secret_developer_menu_dialog")
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .glassBorder(1.2.dp, accentColor.copy(alpha = 0.5f), RoundedCornerShape(28.dp), frameless)
+                    .animateContentSize(animationSpec = AppleMotion.fluidSpring())
+                    .padding(18.dp)
+                    .testTag("secret_developer_menu_dialog")
             ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
                 // Header
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1648,6 +1654,7 @@ fun SecretDeveloperMenuDialog(
                 }
             }
         }
+    }
     }
 }
 

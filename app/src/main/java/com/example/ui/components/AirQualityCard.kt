@@ -1,7 +1,10 @@
 package com.example.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,16 +15,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Air
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,13 +48,18 @@ fun AirQualityCard(
         language = strings.language
     )
 
-    val levelColor = when {
+    val targetLevelColor = when {
         airQuality.europeanAqi <= 20 -> Color(0xFF4ADE80) // Green
         airQuality.europeanAqi <= 40 -> Color(0xFF86EFAC) // Light green
         airQuality.europeanAqi <= 60 -> Color(0xFFFDE047) // Yellow
         airQuality.europeanAqi <= 80 -> Color(0xFFFB923C) // Orange
         else -> Color(0xFFF87171) // Red
     }
+    val levelColor by animateColorAsState(
+        targetValue = targetLevelColor,
+        animationSpec = tween(durationMillis = 480, easing = AppleMotion.EaseInOut),
+        label = "aqiLevelColor"
+    )
 
     val accentColor = LocalAppAccentColor.current
 
@@ -63,6 +69,7 @@ fun AirQualityCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .animateContentSize(animationSpec = AppleMotion.fluidSpring())
                 .padding(20.dp)
                 .testTag("air_quality_card")
         ) {
@@ -124,9 +131,14 @@ fun AirQualityCard(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            val progress = (airQuality.europeanAqi / 100f).coerceIn(0f, 1f)
+            val targetProgress = (airQuality.europeanAqi / 100f).coerceIn(0f, 1f)
+            val animatedProgress by animateFloatAsState(
+                targetValue = targetProgress,
+                animationSpec = AppleMotion.fluidSpring(),
+                label = "aqiProgress"
+            )
             LinearProgressIndicator(
-                progress = { progress },
+                progress = { animatedProgress },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(8.dp)

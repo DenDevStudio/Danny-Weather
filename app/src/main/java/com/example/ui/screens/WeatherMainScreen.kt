@@ -11,7 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -20,12 +20,10 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -118,6 +116,8 @@ import com.example.data.model.ReleaseUpdateNotice
 import com.example.data.model.SkyType
 import com.example.data.model.WeatherHomeBlock
 import com.example.ui.components.AirQualityCard
+import com.example.ui.components.AppleDialogReveal
+import com.example.ui.components.AppleMotion
 import com.example.ui.components.CitySelectorSheet
 import com.example.ui.components.CurrentWeatherCard
 import com.example.ui.components.DailyForecastSection
@@ -135,6 +135,8 @@ import com.example.ui.components.SettingsSection
 import com.example.ui.components.WeatherBackground
 import com.example.ui.components.WeatherMetricsGrid
 import com.example.ui.components.WorldCitiesSection
+import com.example.ui.components.applePressScale
+import com.example.ui.components.appleStaggeredEntrance
 import com.example.ui.components.glassBorder
 import com.example.ui.i18n.AppStrings
 import com.example.ui.i18n.LocalAppStrings
@@ -313,7 +315,11 @@ fun WeatherMainScreen(
 
     val currentSkyType = uiState.debugSkyOverride ?: uiState.weatherData?.current?.condition?.skyType ?: SkyType.CLEAR_DAY
     val isFramelessAdmin = uiState.isAdminMode && uiState.isAdminLegacyFrameless
-    val customAccent = Color(uiState.customization.accentTheme.colorHex)
+    val customAccent by animateColorAsState(
+        targetValue = Color(uiState.customization.accentTheme.colorHex),
+        animationSpec = tween(durationMillis = 520, easing = AppleMotion.EaseInOut),
+        label = "globalAccentColor"
+    )
 
     CompositionLocalProvider(
         LocalFramelessAdminMode provides isFramelessAdmin,
@@ -368,132 +374,149 @@ fun WeatherMainScreen(
                             onCityClick = { viewModel.toggleCityPicker(true) }
                         )
 
-                        // Body content according to state
-                        when {
-                            uiState.isLoading && uiState.weatherData == null -> {
-                                LoadingStateView(cityName = uiState.selectedCity.localizedName(uiState.appLanguage))
-                            }
-                            uiState.errorMessage != null && uiState.weatherData == null -> {
-                                ErrorStateView(
-                                    error = uiState.errorMessage ?: activeStrings.errorWeatherTitle,
-                                    onRetry = { viewModel.loadWeather() }
-                                )
-                            }
-                            uiState.weatherData != null -> {
-                                val data = uiState.weatherData!!
-                                val todayForecast = data.daily.firstOrNull()
-                                val visibleBlocks = remember(
-                                    uiState.homeBlockOrder,
-                                    uiState.customization.hiddenHomeBlocks
-                                ) {
-                                    uiState.homeBlockOrder.filterNot {
-                                        it in uiState.customization.hiddenHomeBlocks
-                                    }
+                        // Smooth Apple state crossfade across Loading / Error / Content
+                        val bodyStateKey = when {
+                            uiState.isLoading && uiState.weatherData == null -> 0
+                            uiState.errorMessage != null && uiState.weatherData == null -> 1
+                            uiState.weatherData != null -> 2
+                            else -> 0
+                        }
+                        AnimatedContent(
+                            targetState = bodyStateKey,
+                            transitionSpec = { AppleMotion.stateCrossfadeTransition() },
+                            label = "body_state_crossfade",
+                            modifier = Modifier.fillMaxSize()
+                        ) { screenState ->
+                            when (screenState) {
+                                0 -> {
+                                    LoadingStateView(cityName = uiState.selectedCity.localizedName(uiState.appLanguage))
                                 }
-
-                                AnimatedContent(
-                                    targetState = uiState.selectedTab,
-                                    transitionSpec = {
-                                        val fadeSpec = tween<Float>(210, easing = FastOutSlowInEasing)
-                                        val slideInSpec = tween<IntOffset>(240, easing = FastOutSlowInEasing)
-                                        val slideOutSpec = tween<IntOffset>(180, easing = FastOutSlowInEasing)
-                                        if (targetState > initialState) {
-                                            (slideInHorizontally(slideInSpec) { it / 5 } + fadeIn(fadeSpec))
-                                                .togetherWith(slideOutHorizontally(slideOutSpec) { -it / 5 } + fadeOut(fadeSpec))
-                                        } else {
-                                            (slideInHorizontally(slideInSpec) { -it / 5 } + fadeIn(fadeSpec))
-                                                .togetherWith(slideOutHorizontally(slideOutSpec) { it / 5 } + fadeOut(fadeSpec))
+                                1 -> {
+                                    ErrorStateView(
+                                        error = uiState.errorMessage ?: activeStrings.errorWeatherTitle,
+                                        onRetry = { viewModel.loadWeather() }
+                                    )
+                                }
+                                else -> {
+                                    val data = uiState.weatherData ?: return@AnimatedContent
+                                    val todayForecast = data.daily.firstOrNull()
+                                    val visibleBlocks = remember(
+                                        uiState.homeBlockOrder,
+                                        uiState.customization.hiddenHomeBlocks
+                                    ) {
+                                        uiState.homeBlockOrder.filterNot {
+                                            it in uiState.customization.hiddenHomeBlocks
                                         }
-                                    },
-                                    label = "tab_smooth_transition",
-                                    modifier = Modifier.fillMaxSize()
-                                ) { currentTab ->
-                                    when (currentTab) {
-                                        0 -> {
-                                            // "Сьогодні" Tab: Update Banner + Configurable Visible Blocks
-                                            LazyColumn(
-                                                modifier = Modifier
-                                                    .fillMaxSize()
-                                                    .padding(horizontal = 16.dp),
-                                                contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
-                                                verticalArrangement = Arrangement.spacedBy(16.dp)
-                                            ) {
-                                                item(key = "emergency_alert_banner", contentType = "emergency") {
-                                                    val hasEmergency = uiState.emergencyAlertMessage.isNotBlank() &&
-                                                        !uiState.isEmergencyAlertDismissed
-                                                    AnimatedVisibility(
-                                                        visible = hasEmergency,
-                                                        enter = fadeIn() + expandVertically(),
-                                                        exit = fadeOut() + shrinkVertically()
-                                                    ) {
-                                                        EmergencyAlertBannerCard(
-                                                            message = uiState.emergencyAlertMessage,
-                                                            onDismissClick = { viewModel.dismissEmergencyAlertLocally() }
-                                                        )
-                                                    }
-                                                }
+                                    }
 
-                                                item(key = "app_update_banner", contentType = "banner") {
-                                                    AnimatedVisibility(
-                                                        visible = isNewCloudReleaseAvailable,
-                                                        enter = fadeIn() + expandVertically(),
-                                                        exit = fadeOut() + shrinkVertically()
-                                                    ) {
-                                                        AppUpdateBannerCard(
-                                                            notice = uiState.releaseUpdateNotice,
-                                                            isNewRelease = isNewCloudReleaseAvailable,
-                                                            onUpdateClick = {
-                                                                openPlayStoreListing(context, activeStrings.playStoreOpenError)
-                                                            },
-                                                            onDismissClick = { viewModel.dismissUpdateBannerLocally() }
-                                                        )
+                                    AnimatedContent(
+                                        targetState = uiState.selectedTab,
+                                        transitionSpec = {
+                                            AppleMotion.tabTransitionSpec(forward = targetState > initialState)
+                                        },
+                                        label = "tab_smooth_transition",
+                                        modifier = Modifier.fillMaxSize()
+                                    ) { currentTab ->
+                                        when (currentTab) {
+                                            0 -> {
+                                                // "Сьогодні" Tab: Update Banner + Configurable Visible Blocks
+                                                LazyColumn(
+                                                    modifier = Modifier
+                                                        .fillMaxSize()
+                                                        .padding(horizontal = 16.dp),
+                                                    contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                                                ) {
+                                                    item(key = "emergency_alert_banner", contentType = "emergency") {
+                                                        val hasEmergency = uiState.emergencyAlertMessage.isNotBlank() &&
+                                                            !uiState.isEmergencyAlertDismissed
+                                                        AnimatedVisibility(
+                                                            visible = hasEmergency,
+                                                            enter = fadeIn(tween(280, easing = AppleMotion.EaseOut)) +
+                                                                expandVertically(animationSpec = AppleMotion.fluidSpring()),
+                                                            exit = fadeOut(tween(200, easing = AppleMotion.EaseInOut)) +
+                                                                shrinkVertically(animationSpec = AppleMotion.fluidSpring())
+                                                        ) {
+                                                            EmergencyAlertBannerCard(
+                                                                message = uiState.emergencyAlertMessage,
+                                                                onDismissClick = { viewModel.dismissEmergencyAlertLocally() }
+                                                            )
+                                                        }
                                                     }
-                                                }
 
-                                                items(
-                                                    items = visibleBlocks,
-                                                    key = { it.name },
-                                                    contentType = { "home_block_${it.name}" }
-                                                ) { block ->
-                                                    Box(modifier = Modifier.animateItem()) {
-                                                        when (block) {
-                                                            WeatherHomeBlock.CURRENT -> {
-                                                                CurrentWeatherCard(
-                                                                    city = data.city,
-                                                                    current = data.current,
-                                                                    todayForecast = todayForecast,
-                                                                    formattedTemp = viewModel.formatTemp(data.current.tempCelsius),
-                                                                    formattedFeelsLike = viewModel.formatTemp(data.current.feelsLikeCelsius),
-                                                                    isRefreshing = uiState.isRefreshing,
-                                                                    onCityClick = { viewModel.toggleCityPicker(true) },
-                                                                    onRefreshClick = { viewModel.loadWeather(isRefresh = true) }
+                                                    item(key = "app_update_banner", contentType = "banner") {
+                                                        AnimatedVisibility(
+                                                            visible = isNewCloudReleaseAvailable,
+                                                            enter = fadeIn(tween(280, easing = AppleMotion.EaseOut)) +
+                                                                expandVertically(animationSpec = AppleMotion.fluidSpring()),
+                                                            exit = fadeOut(tween(200, easing = AppleMotion.EaseInOut)) +
+                                                                shrinkVertically(animationSpec = AppleMotion.fluidSpring())
+                                                        ) {
+                                                            AppUpdateBannerCard(
+                                                                notice = uiState.releaseUpdateNotice,
+                                                                isNewRelease = isNewCloudReleaseAvailable,
+                                                                onUpdateClick = {
+                                                                    openPlayStoreListing(context, activeStrings.playStoreOpenError)
+                                                                },
+                                                                onDismissClick = { viewModel.dismissUpdateBannerLocally() }
+                                                            )
+                                                        }
+                                                    }
+
+                                                    items(
+                                                        items = visibleBlocks,
+                                                        key = { it.name },
+                                                        contentType = { "home_block_${it.name}" }
+                                                    ) { block ->
+                                                        val blockIdx = visibleBlocks.indexOf(block).coerceAtLeast(0)
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .animateItem(
+                                                                    fadeInSpec = tween(260, easing = AppleMotion.EaseOut),
+                                                                    fadeOutSpec = tween(180, easing = AppleMotion.EaseInOut),
+                                                                    placementSpec = AppleMotion.fluidSpring()
                                                                 )
-                                                            }
-                                                            WeatherHomeBlock.HOURLY -> {
-                                                                HourlyForecastSection(
-                                                                    hourlyItems = data.hourly,
-                                                                    formatTemp = { viewModel.formatTemp(it) }
-                                                                )
-                                                            }
-                                                            WeatherHomeBlock.METRICS -> {
-                                                                WeatherMetricsGrid(
-                                                                    current = data.current,
-                                                                    todayForecast = todayForecast,
-                                                                    formatWind = { viewModel.formatWind(it) },
-                                                                    formatPressure = { viewModel.formatPressure(it) }
-                                                                )
-                                                            }
-                                                            WeatherHomeBlock.AIR_QUALITY -> {
-                                                                AirQualityCard(airQuality = data.airQuality)
+                                                                .appleStaggeredEntrance(index = blockIdx)
+                                                        ) {
+                                                            when (block) {
+                                                                WeatherHomeBlock.CURRENT -> {
+                                                                    CurrentWeatherCard(
+                                                                        city = data.city,
+                                                                        current = data.current,
+                                                                        todayForecast = todayForecast,
+                                                                        formattedTemp = viewModel.formatTemp(data.current.tempCelsius),
+                                                                        formattedFeelsLike = viewModel.formatTemp(data.current.feelsLikeCelsius),
+                                                                        isRefreshing = uiState.isRefreshing,
+                                                                        refreshAnimationTrigger = uiState.refreshAnimationCount,
+                                                                        onCityClick = { viewModel.toggleCityPicker(true) },
+                                                                        onRefreshClick = { viewModel.loadWeather(isRefresh = true) }
+                                                                    )
+                                                                }
+                                                                WeatherHomeBlock.HOURLY -> {
+                                                                    HourlyForecastSection(
+                                                                        hourlyItems = data.hourly,
+                                                                        formatTemp = { viewModel.formatTemp(it) }
+                                                                    )
+                                                                }
+                                                                WeatherHomeBlock.METRICS -> {
+                                                                    WeatherMetricsGrid(
+                                                                        current = data.current,
+                                                                        todayForecast = todayForecast,
+                                                                        formatWind = { viewModel.formatWind(it) },
+                                                                        formatPressure = { viewModel.formatPressure(it) }
+                                                                    )
+                                                                }
+                                                                WeatherHomeBlock.AIR_QUALITY -> {
+                                                                    AirQualityCard(airQuality = data.airQuality)
+                                                                }
                                                             }
                                                         }
                                                     }
                                                 }
                                             }
-                                        }
 
                                         1 -> {
-                                            // "14 Днів" Tab: Full 14-day forecast + PRO gating + honest accuracy disclaimer
+                                            // "7/14 Днів" Tab: Full forecast + PRO gating + honest accuracy disclaimer
                                             LazyColumn(
                                                 modifier = Modifier
                                                     .fillMaxSize()
@@ -582,6 +605,7 @@ fun WeatherMainScreen(
                                                     )
                                                 }
                                             }
+                                        }
                                         }
                                     }
                                 }
@@ -740,20 +764,21 @@ private fun UpdateDistributionDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .clip(RoundedCornerShape(26.dp))
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(Color(0xF0102544), Color(0xF50A172E))
+        AppleDialogReveal {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .clip(RoundedCornerShape(26.dp))
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color(0xF0102544), Color(0xF50A172E))
+                        )
                     )
-                )
-                .glassBorder(1.2.dp, accentColor.copy(alpha = 0.55f), RoundedCornerShape(26.dp), frameless = false)
-                .padding(20.dp)
-                .testTag("update_distribution_dialog")
-        ) {
+                    .glassBorder(1.2.dp, accentColor.copy(alpha = 0.55f), RoundedCornerShape(26.dp), frameless = false)
+                    .padding(20.dp)
+                    .testTag("update_distribution_dialog")
+            ) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -871,6 +896,7 @@ private fun UpdateDistributionDialog(
                     }
                 }
             }
+        }
         }
     }
 }
@@ -1124,6 +1150,7 @@ private fun TopHeaderBar(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .animateContentSize(animationSpec = AppleMotion.fluidSpring())
             .padding(horizontal = 16.dp, vertical = 6.dp)
     ) {
         Row(
@@ -1295,12 +1322,18 @@ private fun TopHeaderBar(
                 }
 
                 // Quick "+ Pin" action pill
+                val addPinInteraction = remember { MutableInteractionSource() }
                 Box(
                     modifier = Modifier
+                        .applePressScale(addPinInteraction, pressedScale = 0.94f)
                         .clip(RoundedCornerShape(16.dp))
                         .background(Color(0x1EFFFFFF))
                         .glassBorder(1.dp, Color(0x55FFFFFF), RoundedCornerShape(16.dp), frameless)
-                        .clickable(onClick = onCityClick)
+                        .clickable(
+                            interactionSource = addPinInteraction,
+                            indication = androidx.compose.material3.ripple(),
+                            onClick = onCityClick
+                        )
                         .padding(horizontal = 12.dp, vertical = 10.dp)
                         .testTag("top_add_pin_pill")
                 ) {
@@ -1358,12 +1391,19 @@ private fun QuickCityLiquidPill(
 
     val frameless = LocalFramelessAdminMode.current
     val strings = LocalAppStrings.current
+    val pillInteraction = remember { MutableInteractionSource() }
+    val pinIconInteraction = remember { MutableInteractionSource() }
     Row(
         modifier = modifier
+            .applePressScale(pillInteraction, pressedScale = 0.95f)
             .clip(RoundedCornerShape(16.dp))
             .background(brush = pillBackground)
             .glassBorder(1.2.dp, brush = pillBorder, shape = RoundedCornerShape(16.dp), frameless = frameless)
-            .clickable(onClick = onClick)
+            .clickable(
+                interactionSource = pillInteraction,
+                indication = androidx.compose.material3.ripple(),
+                onClick = onClick
+            )
             .padding(start = 10.dp, end = 6.dp, top = 7.dp, bottom = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1384,9 +1424,14 @@ private fun QuickCityLiquidPill(
         Box(
             modifier = Modifier
                 .size(22.dp)
+                .applePressScale(pinIconInteraction, pressedScale = 0.85f)
                 .clip(CircleShape)
                 .background(Color(0x22FFFFFF))
-                .clickable(onClick = onPinAction),
+                .clickable(
+                    interactionSource = pinIconInteraction,
+                    indication = androidx.compose.material3.ripple(),
+                    onClick = onPinAction
+                ),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -1427,10 +1472,7 @@ private fun DannyWeatherBottomBar(
     // Read animatedTabOffsetState ONLY inside Modifier.offset { } to avoid recomposing the bar every frame
     val animatedTabOffsetState = animateFloatAsState(
         targetValue = visualIndex.toFloat(),
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
+        animationSpec = AppleMotion.bouncyPillSpring(),
         label = "tabGlideSpring"
     )
 
@@ -1569,12 +1611,17 @@ private fun DannyWeatherBottomBar(
                         label = "textColor_$tabIndex"
                     )
 
+                    val tabInteraction = remember(tabIndex) { MutableInteractionSource() }
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
+                            .applePressScale(tabInteraction, pressedScale = 0.92f)
                             .clip(RoundedCornerShape(18.dp))
-                            .clickable { onTabSelected(tabIndex) }
+                            .clickable(
+                                interactionSource = tabInteraction,
+                                indication = null
+                            ) { onTabSelected(tabIndex) }
                             .testTag("tab_$tabIndex"),
                         contentAlignment = Alignment.Center
                     ) {

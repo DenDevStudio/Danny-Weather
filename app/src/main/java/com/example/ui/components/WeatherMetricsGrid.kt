@@ -1,12 +1,11 @@
 package com.example.ui.components
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,20 +20,19 @@ import androidx.compose.material.icons.rounded.Air
 import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.Navigation
 import androidx.compose.material.icons.rounded.Opacity
-import androidx.compose.material.icons.rounded.Thermostat
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material.icons.rounded.WbCloudy
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.rounded.WbTwilight
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -70,13 +68,18 @@ fun WeatherMetricsGrid(
                 subtitle = WeatherCodeMapper.getWindDirection(current.windDirectionDeg, strings.language),
                 modifier = Modifier.weight(1f),
                 badge = {
+                    val windAngle by animateFloatAsState(
+                        targetValue = current.windDirectionDeg.toFloat(),
+                        animationSpec = AppleMotion.fluidSpring(),
+                        label = "windCompassAngle"
+                    )
                     Icon(
                         imageVector = Icons.Rounded.Navigation,
                         contentDescription = strings.windDirectionCd,
                         tint = Color(0xFFFFD54F),
                         modifier = Modifier
                             .size(16.dp)
-                            .rotate(current.windDirectionDeg.toFloat())
+                            .graphicsLayer { rotationZ = windAngle }
                     )
                 }
             )

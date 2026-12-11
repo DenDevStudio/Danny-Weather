@@ -1,8 +1,16 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,14 +30,15 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -51,6 +60,7 @@ fun CurrentWeatherCard(
     formattedTemp: String,
     formattedFeelsLike: String,
     isRefreshing: Boolean,
+    refreshAnimationTrigger: Int = 0,
     onCityClick: () -> Unit,
     onRefreshClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -58,12 +68,50 @@ fun CurrentWeatherCard(
     val accentColor = LocalAppAccentColor.current
     val strings = LocalAppStrings.current
     val lang = strings.language
+    val cityClickInteraction = remember { MutableInteractionSource() }
+    val refreshInteraction = remember { MutableInteractionSource() }
+
+    val pulseTransition = rememberInfiniteTransition(label = "liveDotPulse")
+    val liveDotScale by pulseTransition.animateFloat(
+        initialValue = 0.86f,
+        targetValue = 1.18f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1600, easing = AppleMotion.EaseInOut),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "liveDotScale"
+    )
+    val liveDotAlpha by pulseTransition.animateFloat(
+        initialValue = 0.65f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1600, easing = AppleMotion.EaseInOut),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "liveDotAlpha"
+    )
+
+    val refreshRotation = if (isRefreshing) {
+        val spinTransition = rememberInfiniteTransition(label = "refreshSpin")
+        val angle by spinTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 900, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "refreshAngle"
+        )
+        angle
+    } else 0f
+
     LiquidGlassCard(
         modifier = modifier
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .animateContentSize(animationSpec = AppleMotion.fluidSpring())
                 .padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -76,8 +124,13 @@ fun CurrentWeatherCard(
             ) {
                 Row(
                     modifier = Modifier
+                        .applePressScale(cityClickInteraction, pressedScale = 0.96f)
                         .clip(RoundedCornerShape(16.dp))
-                        .clickable(onClick = onCityClick)
+                        .clickable(
+                            interactionSource = cityClickInteraction,
+                            indication = androidx.compose.material3.ripple(),
+                            onClick = onCityClick
+                        )
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                         .testTag("city_selector_button"),
                     verticalAlignment = Alignment.CenterVertically
@@ -96,56 +149,69 @@ fun CurrentWeatherCard(
                         )
                     }
                     Spacer(modifier = Modifier.width(8.dp))
-                    Column {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = city.localizedName(lang),
-                                fontSize = 22.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                            if (city.isPrimary) {
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(accentColor.copy(alpha = 0.22f))
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                                ) {
-                                    Text(
-                                        text = strings.primaryCityBadge,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = accentColor
-                                    )
+                    AnimatedContent(
+                        targetState = city,
+                        transitionSpec = { AppleMotion.metricSwapTransition() },
+                        label = "currentCityHeaderSwap"
+                    ) { activeCity ->
+                        Column {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = activeCity.localizedName(lang),
+                                    fontSize = 22.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                                if (activeCity.isPrimary) {
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(accentColor.copy(alpha = 0.22f))
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = strings.primaryCityBadge,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = accentColor
+                                        )
+                                    }
                                 }
+                                Icon(
+                                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                                    contentDescription = strings.changeCityCd,
+                                    tint = Color.White.copy(alpha = 0.8f),
+                                    modifier = Modifier.size(20.dp)
+                                )
                             }
-                            Icon(
-                                imageVector = Icons.Rounded.KeyboardArrowDown,
-                                contentDescription = strings.changeCityCd,
-                                tint = Color.White.copy(alpha = 0.8f),
-                                modifier = Modifier.size(20.dp)
+                            Text(
+                                text = activeCity.localizedSubtitle(lang),
+                                fontSize = 12.sp,
+                                color = Color.White.copy(alpha = 0.75f)
                             )
                         }
-                        Text(
-                            text = city.localizedSubtitle(lang),
-                            fontSize = 12.sp,
-                            color = Color.White.copy(alpha = 0.75f)
-                        )
                     }
                 }
 
-                // Refresh button
+                // Refresh button with tactile press + fluid rotation
                 IconButton(
                     onClick = onRefreshClick,
-                    modifier = Modifier.testTag("refresh_button")
+                    interactionSource = refreshInteraction,
+                    modifier = Modifier
+                        .applePressScale(refreshInteraction, pressedScale = 0.90f)
+                        .testTag("refresh_button")
                 ) {
                     if (isRefreshing) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(22.dp),
-                            color = accentColor,
-                            strokeWidth = 2.5.dp
-                        )
+                        Box(contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .graphicsLayer { rotationZ = refreshRotation },
+                                color = accentColor,
+                                strokeWidth = 2.5.dp
+                            )
+                        }
                     } else {
                         Icon(
                             imageVector = Icons.Rounded.Refresh,
@@ -158,40 +224,61 @@ fun CurrentWeatherCard(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Main temperature and condition badge
+            // Main temperature and animated condition badge
             WeatherIcon(
                 condition = current.condition,
-                size = 72.dp
+                size = 72.dp,
+                animate = true,
+                refreshTrigger = refreshAnimationTrigger
             )
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            Text(
-                text = formattedTemp,
-                fontSize = 68.sp,
-                fontWeight = FontWeight.Light,
-                color = Color.White,
-                letterSpacing = (-2).sp
-            )
+            AnimatedContent(
+                targetState = formattedTemp,
+                transitionSpec = { AppleMotion.metricSwapTransition() },
+                label = "heroTempSwap"
+            ) { tempLabel ->
+                Text(
+                    text = tempLabel,
+                    fontSize = 68.sp,
+                    fontWeight = FontWeight.Light,
+                    color = Color.White,
+                    letterSpacing = (-2).sp
+                )
+            }
 
-            Text(
-                text = WeatherCodeMapper.localizedConditionName(
-                    code = current.condition.code,
-                    isDay = current.isDay,
-                    language = lang
-                ),
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Medium,
-                color = Color.White.copy(alpha = 0.95f)
+            val conditionName = WeatherCodeMapper.localizedConditionName(
+                code = current.condition.code,
+                isDay = current.isDay,
+                language = lang
             )
+            AnimatedContent(
+                targetState = conditionName,
+                transitionSpec = { AppleMotion.metricSwapTransition() },
+                label = "conditionNameSwap"
+            ) { label ->
+                Text(
+                    text = label,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Color.White.copy(alpha = 0.95f)
+                )
+            }
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            Text(
-                text = "${strings.feelsLikePrefix} $formattedFeelsLike",
-                fontSize = 14.sp,
-                color = Color.White.copy(alpha = 0.8f)
-            )
+            AnimatedContent(
+                targetState = "${strings.feelsLikePrefix} $formattedFeelsLike",
+                transitionSpec = { AppleMotion.metricSwapTransition() },
+                label = "feelsLikeSwap"
+            ) { feelsText ->
+                Text(
+                    text = feelsText,
+                    fontSize = 14.sp,
+                    color = Color.White.copy(alpha = 0.8f)
+                )
+            }
 
             // High / Low temperatures for today
             if (todayForecast != null) {
@@ -241,6 +328,11 @@ fun CurrentWeatherCard(
                     Box(
                         modifier = Modifier
                             .size(8.dp)
+                            .graphicsLayer {
+                                scaleX = liveDotScale
+                                scaleY = liveDotScale
+                                alpha = liveDotAlpha
+                            }
                             .background(Color(0xFF4ADE80), CircleShape)
                     )
                     Spacer(modifier = Modifier.width(6.dp))

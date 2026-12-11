@@ -20,6 +20,7 @@ data class WeatherUiState(
     val weatherData: FullWeatherData? = null,
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
+    val refreshAnimationCount: Int = 0,
     val errorMessage: String? = null,
     val selectedTab: Int = 0,
     val settings: UserWeatherSettings = UserWeatherSettings(),

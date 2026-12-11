@@ -1,22 +1,29 @@
 package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -57,11 +64,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import com.example.data.model.AppCustomizationConfig
 import com.example.data.model.PressureUnit
 import com.example.data.model.TemperatureUnit
@@ -123,6 +133,7 @@ fun SettingsSection(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .animateContentSize(animationSpec = AppleMotion.fluidSpring())
                 .padding(20.dp)
                 .testTag("settings_section"),
             verticalArrangement = Arrangement.spacedBy(18.dp)
@@ -168,11 +179,26 @@ fun SettingsSection(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     val isAuto = appLanguageOverride == null
+                    val autoBg by animateColorAsState(
+                        targetValue = if (isAuto) accentColor else Color(0x1AFFFFFF),
+                        animationSpec = tween(260, easing = AppleMotion.EaseOut),
+                        label = "langAutoBg"
+                    )
+                    val autoFg by animateColorAsState(
+                        targetValue = if (isAuto) Color(0xFF0F172A) else Color.White.copy(alpha = 0.85f),
+                        animationSpec = tween(260, easing = AppleMotion.EaseOut),
+                        label = "langAutoFg"
+                    )
+                    val autoInteraction = remember { MutableInteractionSource() }
                     Box(
                         modifier = Modifier
+                            .applePressScale(autoInteraction, pressedScale = 0.94f)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(if (isAuto) accentColor else Color(0x1AFFFFFF))
-                            .clickable { onAppLanguageChange(null) }
+                            .background(autoBg)
+                            .clickable(
+                                interactionSource = autoInteraction,
+                                indication = androidx.compose.material3.ripple()
+                            ) { onAppLanguageChange(null) }
                             .padding(horizontal = 10.dp, vertical = 8.dp)
                             .testTag("lang_chip_auto"),
                         contentAlignment = Alignment.Center
@@ -181,17 +207,32 @@ fun SettingsSection(
                             text = "🌐 ${strings.settingsLanguageSystem}",
                             fontSize = 12.sp,
                             fontWeight = if (isAuto) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isAuto) Color(0xFF0F172A) else Color.White.copy(alpha = 0.85f)
+                            color = autoFg
                         )
                     }
 
                     AppLanguage.MANUAL_SELECTION_ORDER.forEach { lang ->
                         val isSelected = appLanguageOverride == lang
+                        val chipBg by animateColorAsState(
+                            targetValue = if (isSelected) accentColor else Color(0x1AFFFFFF),
+                            animationSpec = tween(260, easing = AppleMotion.EaseOut),
+                            label = "langChipBg_${lang.code}"
+                        )
+                        val chipFg by animateColorAsState(
+                            targetValue = if (isSelected) Color(0xFF0F172A) else Color.White.copy(alpha = 0.85f),
+                            animationSpec = tween(260, easing = AppleMotion.EaseOut),
+                            label = "langChipFg_${lang.code}"
+                        )
+                        val chipInteraction = remember { MutableInteractionSource() }
                         Box(
                             modifier = Modifier
+                                .applePressScale(chipInteraction, pressedScale = 0.94f)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(if (isSelected) accentColor else Color(0x1AFFFFFF))
-                                .clickable { onAppLanguageChange(lang) }
+                                .background(chipBg)
+                                .clickable(
+                                    interactionSource = chipInteraction,
+                                    indication = androidx.compose.material3.ripple()
+                                ) { onAppLanguageChange(lang) }
                                 .padding(horizontal = 10.dp, vertical = 8.dp)
                                 .testTag("lang_chip_${lang.code}"),
                             contentAlignment = Alignment.Center
@@ -200,7 +241,7 @@ fun SettingsSection(
                                 text = "${lang.flagEmoji} ${lang.nativeName}",
                                 fontSize = 12.sp,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isSelected) Color(0xFF0F172A) else Color.White.copy(alpha = 0.85f)
+                                color = chipFg
                             )
                         }
                     }
@@ -252,14 +293,25 @@ fun SettingsSection(
             HorizontalDivider(color = Color(0x1AFFFFFF), thickness = 0.5.dp)
 
             // Calm Liquid Glass Danny Weather PRO Card
+            val proBg by animateColorAsState(
+                targetValue = if (isProUnlocked) Color(0x184ADE80) else Color(0x14FFFFFF),
+                animationSpec = tween(360, easing = AppleMotion.EaseInOut),
+                label = "proCardBg"
+            )
+            val proBorder by animateColorAsState(
+                targetValue = if (isProUnlocked) Color(0x554ADE80) else accentColor.copy(alpha = 0.4f),
+                animationSpec = tween(360, easing = AppleMotion.EaseInOut),
+                label = "proCardBorder"
+            )
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .animateContentSize(animationSpec = AppleMotion.fluidSpring())
                     .clip(RoundedCornerShape(16.dp))
-                    .background(if (isProUnlocked) Color(0x184ADE80) else Color(0x14FFFFFF))
+                    .background(proBg)
                     .glassBorder(
                         0.8.dp,
-                        if (isProUnlocked) Color(0x554ADE80) else accentColor.copy(alpha = 0.4f),
+                        proBorder,
                         RoundedCornerShape(16.dp),
                         frameless
                     )
@@ -298,8 +350,10 @@ fun SettingsSection(
                 }
 
                 if (!isProUnlocked) {
+                    val settingsProInteraction = remember { MutableInteractionSource() }
                     Button(
                         onClick = onOpenProUpgrade,
+                        interactionSource = settingsProInteraction,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = accentColor,
                             contentColor = Color(0xFF0F172A)
@@ -307,6 +361,7 @@ fun SettingsSection(
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .applePressScale(settingsProInteraction, pressedScale = 0.965f)
                             .testTag("settings_pro_upgrade_button")
                     ) {
                         Text(
@@ -376,8 +431,10 @@ fun SettingsSection(
                 }
 
                 if (!isGoogleSignedIn) {
+                    val signInInteraction = remember { MutableInteractionSource() }
                     Button(
                         onClick = onSignInWithGoogle,
+                        interactionSource = signInInteraction,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = accentColor,
                             contentColor = Color(0xFF0F172A)
@@ -385,6 +442,7 @@ fun SettingsSection(
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .applePressScale(signInInteraction, pressedScale = 0.965f)
                             .testTag("settings_google_sign_in_button")
                     ) {
                         Text(
@@ -574,32 +632,67 @@ private fun <T> UnitToggleRow(
 
         val frameless = LocalFramelessAdminMode.current
         val accentColor = LocalAppAccentColor.current
-        Row(
+        val selectedIdx = options.indexOfFirst { it.first == selectedOption }.coerceAtLeast(0)
+        val animatedIndex by animateFloatAsState(
+            targetValue = selectedIdx.toFloat(),
+            animationSpec = AppleMotion.bouncyPillSpring(),
+            label = "segmentedPillOffset_$title"
+        )
+
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
                 .background(Color(0x14FFFFFF))
                 .glassBorder(0.8.dp, Color(0x22FFFFFF), RoundedCornerShape(14.dp), frameless)
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                .padding(4.dp)
         ) {
-            options.forEach { (option, label) ->
-                val isSelected = option == selectedOption
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (isSelected) accentColor else Color.Transparent)
-                        .clickable { onSelect(option) }
-                        .padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = label,
-                        fontSize = 13.sp,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                        color = if (isSelected) Color(0xFF0F172A) else Color.White.copy(alpha = 0.8f)
+            val count = options.size.coerceAtLeast(1)
+            val gap = 4.dp
+            val slotWidth = (maxWidth - gap * (count - 1)) / count
+            val stepPx = with(LocalDensity.current) { (slotWidth + gap).toPx() }
+
+            // iOS UISegmentedControl sliding pill
+            Box(
+                modifier = Modifier
+                    .offset { IntOffset((stepPx * animatedIndex).roundToInt(), 0) }
+                    .width(slotWidth)
+                    .height(36.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(accentColor)
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(gap)
+            ) {
+                options.forEach { (option, label) ->
+                    val isSelected = option == selectedOption
+                    val labelColor by animateColorAsState(
+                        targetValue = if (isSelected) Color(0xFF0F172A) else Color.White.copy(alpha = 0.8f),
+                        animationSpec = tween(220, easing = AppleMotion.EaseOut),
+                        label = "segmentedText_$label"
                     )
+                    val optionInteraction = remember { MutableInteractionSource() }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(36.dp)
+                            .applePressScale(optionInteraction, pressedScale = 0.96f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(
+                                interactionSource = optionInteraction,
+                                indication = null
+                            ) { onSelect(option) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            fontSize = 13.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                            color = labelColor
+                        )
+                    }
                 }
             }
         }

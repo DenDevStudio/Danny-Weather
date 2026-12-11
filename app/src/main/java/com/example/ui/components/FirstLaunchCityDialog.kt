@@ -1,9 +1,13 @@
 package com.example.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -88,36 +92,38 @@ fun FirstLaunchCityDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(
+        AppleDialogReveal {
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 540.dp)
-                    .clip(RoundedCornerShape(28.dp))
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(Color(0xF5123462), Color(0xF8091B36))
-                        )
-                    )
-                    .border(
-                        width = 1.2.dp,
-                        brush = Brush.linearGradient(
-                            colors = listOf(
-                                accentColor.copy(alpha = 0.7f),
-                                Color(0x55FFFFFF),
-                                accentColor.copy(alpha = 0.35f)
-                            )
-                        ),
-                        shape = RoundedCornerShape(28.dp)
-                    )
-                    .padding(18.dp)
-                    .testTag("first_launch_city_dialog")
+                    .padding(horizontal = 18.dp),
+                contentAlignment = Alignment.Center
             ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 540.dp)
+                        .animateContentSize(animationSpec = AppleMotion.fluidSpring())
+                        .clip(RoundedCornerShape(28.dp))
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(Color(0xF5123462), Color(0xF8091B36))
+                            )
+                        )
+                        .border(
+                            width = 1.2.dp,
+                            brush = Brush.linearGradient(
+                                colors = listOf(
+                                    accentColor.copy(alpha = 0.7f),
+                                    Color(0x55FFFFFF),
+                                    accentColor.copy(alpha = 0.35f)
+                                )
+                            ),
+                            shape = RoundedCornerShape(28.dp)
+                        )
+                        .padding(18.dp)
+                        .testTag("first_launch_city_dialog")
+                ) {
                 // Header with visible Close ("X") button
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -261,16 +267,31 @@ fun FirstLaunchCityDialog(
                     ) {
                         WorldRegion.entries.forEach { region ->
                             val active = region == selectedRegion
+                            val chipBg by animateColorAsState(
+                                targetValue = if (active) accentColor.copy(alpha = 0.24f) else Color(0x18FFFFFF),
+                                animationSpec = tween(220, easing = AppleMotion.EaseOut),
+                                label = "firstLaunchRegionBg_${region.name}"
+                            )
+                            val chipBorder by animateColorAsState(
+                                targetValue = if (active) accentColor else Color(0x2EFFFFFF),
+                                animationSpec = tween(220, easing = AppleMotion.EaseOut),
+                                label = "firstLaunchRegionBorder_${region.name}"
+                            )
+                            val chipInteraction = remember(region.name) { MutableInteractionSource() }
                             Box(
                                 modifier = Modifier
+                                    .applePressScale(chipInteraction, pressedScale = 0.94f)
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(if (active) accentColor.copy(alpha = 0.24f) else Color(0x18FFFFFF))
+                                    .background(chipBg)
                                     .border(
                                         1.dp,
-                                        if (active) accentColor else Color(0x2EFFFFFF),
+                                        chipBorder,
                                         RoundedCornerShape(12.dp)
                                     )
-                                    .clickable { selectedRegion = region }
+                                    .clickable(
+                                        interactionSource = chipInteraction,
+                                        indication = androidx.compose.material3.ripple()
+                                    ) { selectedRegion = region }
                                     .padding(horizontal = 10.dp, vertical = 7.dp)
                                     .testTag("first_launch_region_${region.name}")
                             ) {
@@ -303,17 +324,32 @@ fun FirstLaunchCityDialog(
                     ) {
                         items(displayedCities, key = { it.id }) { city ->
                             val isSelected = city.id == selectedCity.id
+                            val rowInteraction = remember(city.id) { MutableInteractionSource() }
+                            val rowBg by animateColorAsState(
+                                targetValue = if (isSelected) accentColor.copy(alpha = 0.22f) else Color(0x1AFFFFFF),
+                                animationSpec = tween(220, easing = AppleMotion.EaseOut),
+                                label = "firstLaunchCityBg_${city.id}"
+                            )
                             Row(
                                 modifier = Modifier
+                                    .animateItem(
+                                        fadeInSpec = tween(220, easing = AppleMotion.EaseOut),
+                                        fadeOutSpec = tween(160, easing = AppleMotion.EaseInOut),
+                                        placementSpec = AppleMotion.fluidSpring()
+                                    )
                                     .fillMaxWidth()
+                                    .applePressScale(rowInteraction, pressedScale = 0.975f)
                                     .clip(RoundedCornerShape(16.dp))
-                                    .background(if (isSelected) accentColor.copy(alpha = 0.22f) else Color(0x1AFFFFFF))
+                                    .background(rowBg)
                                     .border(
                                         1.dp,
                                         if (isSelected) accentColor.copy(alpha = 0.7f) else Color(0x24FFFFFF),
                                         RoundedCornerShape(16.dp)
                                     )
-                                    .clickable { onCitySelected(city) }
+                                    .clickable(
+                                        interactionSource = rowInteraction,
+                                        indication = androidx.compose.material3.ripple()
+                                    ) { onCitySelected(city) }
                                     .padding(horizontal = 14.dp, vertical = 11.dp)
                                     .testTag("first_launch_city_${city.id}"),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -382,5 +418,6 @@ fun FirstLaunchCityDialog(
                 }
             }
         }
+    }
     }
 }

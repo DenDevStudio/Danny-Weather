@@ -1,9 +1,13 @@
 package com.example.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -91,6 +95,7 @@ fun CitySelectorSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .animateContentSize(animationSpec = AppleMotion.fluidSpring())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp)
                 .testTag("city_selector_sheet")
@@ -205,7 +210,12 @@ fun CitySelectorSheet(
                                 isSelected = city.id == selectedCity.id,
                                 isPinned = city.id in pinnedIds,
                                 onClick = { onCitySelected(city) },
-                                onTogglePin = { onTogglePinCity(city) }
+                                onTogglePin = { onTogglePinCity(city) },
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = tween(220, easing = AppleMotion.EaseOut),
+                                    fadeOutSpec = tween(160, easing = AppleMotion.EaseInOut),
+                                    placementSpec = AppleMotion.fluidSpring()
+                                )
                             )
                         }
                     }
@@ -219,16 +229,31 @@ fun CitySelectorSheet(
                 ) {
                     WorldRegion.entries.forEach { region ->
                         val isRegionSelected = region == selectedRegion
+                        val chipBg by animateColorAsState(
+                            targetValue = if (isRegionSelected) Color(0x38FFD54F) else Color(0x18FFFFFF),
+                            animationSpec = tween(230, easing = AppleMotion.EaseOut),
+                            label = "sheetRegionBg_${region.name}"
+                        )
+                        val chipBorder by animateColorAsState(
+                            targetValue = if (isRegionSelected) Color(0xFFFFD54F) else Color(0x28FFFFFF),
+                            animationSpec = tween(230, easing = AppleMotion.EaseOut),
+                            label = "sheetRegionBorder_${region.name}"
+                        )
+                        val chipInteraction = remember(region.name) { MutableInteractionSource() }
                         Box(
                             modifier = Modifier
+                                .applePressScale(chipInteraction, pressedScale = 0.94f)
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(if (isRegionSelected) Color(0x38FFD54F) else Color(0x18FFFFFF))
+                                .background(chipBg)
                                 .border(
                                     width = 1.dp,
-                                    color = if (isRegionSelected) Color(0xFFFFD54F) else Color(0x28FFFFFF),
+                                    color = chipBorder,
                                     shape = RoundedCornerShape(12.dp)
                                 )
-                                .clickable { selectedRegion = region }
+                                .clickable(
+                                    interactionSource = chipInteraction,
+                                    indication = androidx.compose.material3.ripple()
+                                ) { selectedRegion = region }
                                 .padding(horizontal = 10.dp, vertical = 6.dp)
                         ) {
                             Text(
@@ -253,7 +278,12 @@ fun CitySelectorSheet(
                             isSelected = city.id == selectedCity.id,
                             isPinned = city.id in pinnedIds,
                             onClick = { onCitySelected(city) },
-                            onTogglePin = { onTogglePinCity(city) }
+                            onTogglePin = { onTogglePinCity(city) },
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = tween(220, easing = AppleMotion.EaseOut),
+                                fadeOutSpec = tween(160, easing = AppleMotion.EaseInOut),
+                                placementSpec = AppleMotion.fluidSpring()
+                            )
                         )
                     }
                 }
@@ -268,21 +298,38 @@ private fun CityRowItem(
     isSelected: Boolean,
     isPinned: Boolean,
     onClick: () -> Unit,
-    onTogglePin: () -> Unit
+    onTogglePin: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
     val lang = strings.language
+    val rowInteraction = remember(city.id) { MutableInteractionSource() }
+    val rowBg by animateColorAsState(
+        targetValue = if (isSelected) Color(0x33FFD54F) else Color(0x1AFFFFFF),
+        animationSpec = tween(240, easing = AppleMotion.EaseOut),
+        label = "cityRowBg_${city.id}"
+    )
+    val rowBorder by animateColorAsState(
+        targetValue = if (isSelected) Color(0xAAFFD54F) else Color(0x1AFFFFFF),
+        animationSpec = tween(240, easing = AppleMotion.EaseOut),
+        label = "cityRowBorder_${city.id}"
+    )
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
+            .applePressScale(rowInteraction, pressedScale = 0.975f)
             .clip(RoundedCornerShape(16.dp))
-            .background(if (isSelected) Color(0x33FFD54F) else Color(0x1AFFFFFF))
+            .background(rowBg)
             .border(
                 1.dp,
-                if (isSelected) Color(0xAAFFD54F) else Color(0x1AFFFFFF),
+                rowBorder,
                 RoundedCornerShape(16.dp)
             )
-            .clickable(onClick = onClick)
+            .clickable(
+                interactionSource = rowInteraction,
+                indication = androidx.compose.material3.ripple(),
+                onClick = onClick
+            )
             .padding(horizontal = 14.dp, vertical = 10.dp)
             .testTag("city_item_${city.id}"),
         verticalAlignment = Alignment.CenterVertically,

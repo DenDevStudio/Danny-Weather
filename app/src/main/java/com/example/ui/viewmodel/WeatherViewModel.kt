@@ -301,7 +301,13 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
     fun loadWeather(city: City = _uiState.value.selectedCity, isRefresh: Boolean = false) {
         viewModelScope.launch {
             if (isRefresh) {
-                _uiState.update { it.copy(isRefreshing = true, errorMessage = null) }
+                _uiState.update {
+                    it.copy(
+                        isRefreshing = true,
+                        refreshAnimationCount = it.refreshAnimationCount + 1,
+                        errorMessage = null
+                    )
+                }
             } else {
                 _uiState.update { it.copy(isLoading = true, selectedCity = city, errorMessage = null) }
             }

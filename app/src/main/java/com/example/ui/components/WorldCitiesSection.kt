@@ -1,9 +1,13 @@
 package com.example.ui.components
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,6 +49,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -220,17 +225,32 @@ fun WorldCitiesSection(
                     ) {
                         WorldRegion.entries.forEach { region ->
                             val isSelected = region == selectedRegion
+                            val chipBg by animateColorAsState(
+                                targetValue = if (isSelected) Color(0x38FFD54F) else Color(0x18FFFFFF),
+                                animationSpec = tween(250, easing = AppleMotion.EaseOut),
+                                label = "regionBg_${region.name}"
+                            )
+                            val chipBorder by animateColorAsState(
+                                targetValue = if (isSelected) Color(0xFFFFD54F) else Color(0x33FFFFFF),
+                                animationSpec = tween(250, easing = AppleMotion.EaseOut),
+                                label = "regionBorder_${region.name}"
+                            )
+                            val chipInteraction = remember(region.name) { MutableInteractionSource() }
                             Box(
                                 modifier = Modifier
+                                    .applePressScale(chipInteraction, pressedScale = 0.94f)
                                     .clip(RoundedCornerShape(14.dp))
-                                    .background(if (isSelected) Color(0x38FFD54F) else Color(0x18FFFFFF))
+                                    .background(chipBg)
                                     .glassBorder(
                                         width = 1.dp,
-                                        color = if (isSelected) Color(0xFFFFD54F) else Color(0x33FFFFFF),
+                                        color = chipBorder,
                                         shape = RoundedCornerShape(14.dp),
                                         frameless = frameless
                                     )
-                                    .clickable { onRegionSelected(region) }
+                                    .clickable(
+                                        interactionSource = chipInteraction,
+                                        indication = androidx.compose.material3.ripple()
+                                    ) { onRegionSelected(region) }
                                     .padding(horizontal = 12.dp, vertical = 7.dp)
                                     .testTag("region_chip_${region.name}")
                             ) {
@@ -299,7 +319,12 @@ fun WorldCitiesSection(
                     isPinned = city.id in pinnedIds,
                     onInspect = { onInspectCity(city) },
                     onOpenWeather = { onSelectCityWeather(city) },
-                    onTogglePin = { onTogglePinCity(city) }
+                    onTogglePin = { onTogglePinCity(city) },
+                    modifier = Modifier.animateItem(
+                        fadeInSpec = tween(250, easing = AppleMotion.EaseOut),
+                        fadeOutSpec = tween(180, easing = AppleMotion.EaseInOut),
+                        placementSpec = AppleMotion.fluidSpring()
+                    )
                 )
             }
         }
@@ -316,15 +341,25 @@ private fun AdminClassicStryiCard(
     val lang = strings.language
     val primaryStryi = remember { STRYI_CITY.copy(isPrimary = true) }
     val isSelected = selectedCity.id == primaryStryi.id
+    val cardBg by animateColorAsState(
+        targetValue = if (isSelected) Color(0x28FFD54F) else Color(0x14FFFFFF),
+        animationSpec = tween(260, easing = AppleMotion.EaseOut),
+        label = "stryiBg"
+    )
+    val interactionSource = remember { MutableInteractionSource() }
 
     LiquidGlassCard(shape = RoundedCornerShape(24.dp)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(18.dp)
+                .applePressScale(interactionSource, pressedScale = 0.97f)
                 .clip(RoundedCornerShape(16.dp))
-                .background(if (isSelected) Color(0x28FFD54F) else Color(0x14FFFFFF))
-                .clickable {
+                .background(cardBg)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = androidx.compose.material3.ripple()
+                ) {
                     onInspectCity(primaryStryi)
                     onSelectCityWeather(primaryStryi)
                 }
@@ -384,6 +419,7 @@ private fun CityAboutReaderCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .animateContentSize(animationSpec = AppleMotion.fluidSpring())
                 .padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -470,54 +506,74 @@ private fun CityAboutReaderCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .animateContentSize(animationSpec = AppleMotion.fluidSpring())
                     .clip(RoundedCornerShape(16.dp))
                     .background(Color(0x16FFFFFF))
                     .glassBorder(0.8.dp, Color(0x2BFFFFFF), RoundedCornerShape(16.dp), frameless)
                     .padding(14.dp)
             ) {
-                if (isLoading) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            color = Color(0xFFFFD54F),
-                            strokeWidth = 2.dp
-                        )
-                        Text(
-                            text = "${strings.loadingCityInfoPrefix} ${city.localizedName(lang)}…",
-                            fontSize = 13.sp,
-                            color = Color.White.copy(alpha = 0.85f)
-                        )
-                    }
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        val summaryText = article?.summary
-                            ?: if (lang == com.example.ui.i18n.AppLanguage.UKRAINIAN && city.description.isNotBlank()) {
-                                city.description
-                            } else {
-                                "${city.localizedName(lang)} (${city.localizedSubtitle(lang)})"
-                            }
-                        Text(
-                            text = summaryText,
-                            fontSize = 13.sp,
-                            lineHeight = 19.sp,
-                            color = Color.White.copy(alpha = 0.92f)
-                        )
-                        if (article != null) {
-                            Text(
-                                text = "${strings.sourcePrefix} ${article.sourceLabel}",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = Color(0xFFFFD54F).copy(alpha = 0.85f)
+                Crossfade(
+                    targetState = isLoading,
+                    animationSpec = tween(260, easing = AppleMotion.EaseOut),
+                    label = "article_loading_crossfade"
+                ) { loading ->
+                    if (loading) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                color = Color(0xFFFFD54F),
+                                strokeWidth = 2.dp
                             )
+                            Text(
+                                text = "${strings.loadingCityInfoPrefix} ${city.localizedName(lang)}…",
+                                fontSize = 13.sp,
+                                color = Color.White.copy(alpha = 0.85f)
+                            )
+                        }
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            val summaryText = article?.summary
+                                ?: if (lang == com.example.ui.i18n.AppLanguage.UKRAINIAN && city.description.isNotBlank()) {
+                                    city.description
+                                } else {
+                                    "${city.localizedName(lang)} (${city.localizedSubtitle(lang)})"
+                                }
+                            Text(
+                                text = summaryText,
+                                fontSize = 13.sp,
+                                lineHeight = 19.sp,
+                                color = Color.White.copy(alpha = 0.92f)
+                            )
+                            if (article != null) {
+                                Text(
+                                    text = "${strings.sourcePrefix} ${article.sourceLabel}",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = Color(0xFFFFD54F).copy(alpha = 0.85f)
+                                )
+                            }
                         }
                     }
                 }
             }
 
             // Action Buttons: Show Weather + Pin to Top
+            val showWeatherInteraction = remember { MutableInteractionSource() }
+            val pinInteraction = remember { MutableInteractionSource() }
+            val pinBg by animateColorAsState(
+                targetValue = if (isPinned) Color(0x3838BDF8) else Color(0x20FFFFFF),
+                animationSpec = tween(240, easing = AppleMotion.EaseOut),
+                label = "readerPinBg"
+            )
+            val pinBorder by animateColorAsState(
+                targetValue = if (isPinned) Color(0xFF38BDF8) else Color(0x44FFFFFF),
+                animationSpec = tween(240, easing = AppleMotion.EaseOut),
+                label = "readerPinBorder"
+            )
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -525,9 +581,14 @@ private fun CityAboutReaderCard(
                 Box(
                     modifier = Modifier
                         .weight(1f)
+                        .applePressScale(showWeatherInteraction, pressedScale = 0.95f)
                         .clip(RoundedCornerShape(14.dp))
                         .background(Color(0xFFFFD54F))
-                        .clickable(onClick = onShowWeather)
+                        .clickable(
+                            interactionSource = showWeatherInteraction,
+                            indication = androidx.compose.material3.ripple(),
+                            onClick = onShowWeather
+                        )
                         .padding(vertical = 10.dp)
                         .testTag("reader_show_weather_btn"),
                     contentAlignment = Alignment.Center
@@ -552,15 +613,20 @@ private fun CityAboutReaderCard(
                 Box(
                     modifier = Modifier
                         .weight(1f)
+                        .applePressScale(pinInteraction, pressedScale = 0.95f)
                         .clip(RoundedCornerShape(14.dp))
-                        .background(if (isPinned) Color(0x3838BDF8) else Color(0x20FFFFFF))
+                        .background(pinBg)
                         .glassBorder(
                             width = 1.dp,
-                            color = if (isPinned) Color(0xFF38BDF8) else Color(0x44FFFFFF),
+                            color = pinBorder,
                             shape = RoundedCornerShape(14.dp),
                             frameless = frameless
                         )
-                        .clickable(onClick = onTogglePin)
+                        .clickable(
+                            interactionSource = pinInteraction,
+                            indication = androidx.compose.material3.ripple(),
+                            onClick = onTogglePin
+                        )
                         .padding(vertical = 10.dp)
                         .testTag("reader_pin_city_btn"),
                     contentAlignment = Alignment.Center
@@ -623,18 +689,32 @@ private fun WorldCityCardItem(
     isPinned: Boolean,
     onInspect: () -> Unit,
     onOpenWeather: () -> Unit,
-    onTogglePin: () -> Unit
+    onTogglePin: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
     val lang = strings.language
+    val itemInteraction = remember(city.id) { MutableInteractionSource() }
+    val itemHighlight by animateColorAsState(
+        targetValue = if (isInspected) Color(0x24FFD54F) else Color.Transparent,
+        animationSpec = tween(250, easing = AppleMotion.EaseOut),
+        label = "worldCityHighlight_${city.id}"
+    )
+
     LiquidGlassCard(
-        modifier = Modifier.clickable(onClick = onInspect),
+        modifier = modifier
+            .applePressScale(itemInteraction, pressedScale = 0.975f)
+            .clickable(
+                interactionSource = itemInteraction,
+                indication = androidx.compose.material3.ripple(),
+                onClick = onInspect
+            ),
         shape = RoundedCornerShape(20.dp)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(if (isInspected) Color(0x24FFD54F) else Color.Transparent)
+                .background(itemHighlight)
                 .padding(horizontal = 14.dp, vertical = 12.dp)
                 .testTag("world_city_item_${city.id}"),
             verticalAlignment = Alignment.CenterVertically,

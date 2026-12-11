@@ -1,6 +1,15 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +32,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,13 +70,16 @@ fun DailyForecastSection(
     val span = (maxOfAll - minOfAll).coerceAtLeast(1.0)
 
     Column(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .animateContentSize(animationSpec = AppleMotion.fluidSpring()),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         LiquidGlassCard {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .animateContentSize(animationSpec = AppleMotion.fluidSpring())
                     .padding(20.dp)
                     .testTag("daily_forecast_section")
             ) {
@@ -137,7 +151,13 @@ fun DailyForecastSection(
             }
         }
 
-        if (!isProUnlocked && lockedExtraCount > 0) {
+        AnimatedVisibility(
+            visible = !isProUnlocked && lockedExtraCount > 0,
+            enter = fadeIn(tween(280, easing = AppleMotion.EaseOut)) +
+                expandVertically(animationSpec = AppleMotion.fluidSpring()),
+            exit = fadeOut(tween(200, easing = AppleMotion.EaseInOut)) +
+                shrinkVertically(animationSpec = AppleMotion.fluidSpring())
+        ) {
             LiquidGlassCard {
                 Column(
                     modifier = Modifier
@@ -172,8 +192,10 @@ fun DailyForecastSection(
                         }
                     }
 
+                    val proBtnInteraction = remember { MutableInteractionSource() }
                     Button(
                         onClick = onOpenProUpgrade,
+                        interactionSource = proBtnInteraction,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = accentColor,
                             contentColor = Color(0xFF0F172A)
@@ -181,6 +203,7 @@ fun DailyForecastSection(
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .applePressScale(proBtnInteraction, pressedScale = 0.965f)
                             .testTag("daily_unlock_pro_button")
                     ) {
                         Icon(
@@ -199,30 +222,38 @@ fun DailyForecastSection(
             }
         }
 
-        // Honest long-range 14-day accuracy disclaimer card
-        LiquidGlassCard {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(14.dp)
-                    .testTag("daily_forecast_disclaimer"),
-                verticalAlignment = Alignment.Top
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Info,
-                    contentDescription = null,
-                    tint = accentColor,
+        // Honest long-range 14-day accuracy disclaimer card (shown only on 14-day unlocked view)
+        AnimatedVisibility(
+            visible = isProUnlocked,
+            enter = fadeIn(tween(280, easing = AppleMotion.EaseOut)) +
+                expandVertically(animationSpec = AppleMotion.fluidSpring()),
+            exit = fadeOut(tween(200, easing = AppleMotion.EaseInOut)) +
+                shrinkVertically(animationSpec = AppleMotion.fluidSpring())
+        ) {
+            LiquidGlassCard {
+                Row(
                     modifier = Modifier
-                        .padding(top = 1.dp)
-                        .size(17.dp)
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-                Text(
-                    text = strings.honestForecastDisclaimer,
-                    fontSize = 12.sp,
-                    lineHeight = 17.sp,
-                    color = Color.White.copy(alpha = 0.88f)
-                )
+                        .fillMaxWidth()
+                        .padding(14.dp)
+                        .testTag("daily_forecast_disclaimer"),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Info,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier
+                            .padding(top = 1.dp)
+                            .size(17.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = strings.honestForecastDisclaimer,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                        color = Color.White.copy(alpha = 0.88f)
+                    )
+                }
             }
         }
     }
@@ -299,9 +330,19 @@ private fun DailyForecastRowItem(
             modifier = Modifier.width(36.dp)
         )
 
-        // Visual gradient temperature range bar
-        val startFraction = ((item.minTempCelsius - minOfAll) / span).toFloat().coerceIn(0f, 1f)
-        val endFraction = ((item.maxTempCelsius - minOfAll) / span).toFloat().coerceIn(0f, 1f)
+        // Smooth animated gradient temperature range bar
+        val targetStart = ((item.minTempCelsius - minOfAll) / span).toFloat().coerceIn(0f, 1f)
+        val targetEnd = ((item.maxTempCelsius - minOfAll) / span).toFloat().coerceIn(0f, 1f)
+        val startFraction by animateFloatAsState(
+            targetValue = targetStart,
+            animationSpec = AppleMotion.fluidSpring(),
+            label = "dailyBarStart"
+        )
+        val endFraction by animateFloatAsState(
+            targetValue = targetEnd,
+            animationSpec = AppleMotion.fluidSpring(),
+            label = "dailyBarEnd"
+        )
 
         Box(
             modifier = Modifier
