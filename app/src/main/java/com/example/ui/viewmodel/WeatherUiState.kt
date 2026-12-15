@@ -7,12 +7,10 @@ import com.example.data.model.DEFAULT_CITY
 import com.example.data.model.FullWeatherData
 import com.example.data.model.PRESET_CITIES
 import com.example.data.model.ReleaseUpdateNotice
-import com.example.data.model.SkyType
 import com.example.data.model.UserWeatherSettings
 import com.example.data.model.WeatherHomeBlock
 import com.example.data.model.WorldRegion
-import com.example.data.repository.CloudSecurityAlert
-import com.example.data.repository.CloudVipAccessEntry
+import com.example.data.repository.CloudReleaseRepository
 import com.example.ui.i18n.AppLanguage
 
 data class WeatherUiState(
@@ -34,22 +32,13 @@ data class WeatherUiState(
     val inspectedCity: City = DEFAULT_CITY,
     val cityArticle: CityArticleInfo? = null,
     val isLoadingArticle: Boolean = false,
-    val isSecretLoginVisible: Boolean = false,
-    val isSecretMenuUnlocked: Boolean = false,
-    val isAdminMode: Boolean = false,
-    val isAdminLegacyFrameless: Boolean = false,
-    val secretLoginError: String? = null,
-    val secretStatusMessage: String? = null,
-    val debugSkyOverride: SkyType? = null,
     val homeBlockOrder: List<WeatherHomeBlock> = WeatherHomeBlock.DEFAULT_ORDER,
     val releaseUpdateNotice: ReleaseUpdateNotice = ReleaseUpdateNotice(),
-    val hasUnpublishedAdminChanges: Boolean = false,
     val customization: AppCustomizationConfig = AppCustomizationConfig(),
     val isGoogleSignedIn: Boolean = false,
     val cloudUserEmail: String? = null,
     val isCloudSyncing: Boolean = false,
     val cloudSyncError: String? = null,
-    val vipEntries: List<CloudVipAccessEntry> = emptyList(),
     val isVipWhitelisted: Boolean = false,
     val isProSubscribed: Boolean = false,
     val appLanguage: AppLanguage = AppLanguage.fromLocale(),
@@ -60,9 +49,11 @@ data class WeatherUiState(
     val emergencyAlertMessage: String = "",
     val emergencyAlertId: String = "",
     val isEmergencyAlertDismissed: Boolean = false,
-    val pendingEmergencyNotification: Pair<String, String>? = null,
-    val securityAlerts: List<CloudSecurityAlert> = emptyList()
+    val pendingEmergencyNotification: Pair<String, String>? = null
 ) {
+    val isOwnerFreeProAccount: Boolean
+        get() = isGoogleSignedIn && CloudReleaseRepository.isFreeProOwnerEmail(cloudUserEmail)
+
     val isProAccessGranted: Boolean
-        get() = isAdminMode || isVipWhitelisted || isProSubscribed
+        get() = isVipWhitelisted || isProSubscribed || isOwnerFreeProAccount
 }

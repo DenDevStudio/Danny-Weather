@@ -105,7 +105,6 @@ private fun HourlyItemCard(
 ) {
     val strings = LocalAppStrings.current
     val isNow = item.isNow || item.timeLabel == "Зараз"
-    val frameless = LocalFramelessAdminMode.current
     val accentColor = LocalAppAccentColor.current
     val bgColor by animateColorAsState(
         targetValue = if (isNow) accentColor.copy(alpha = 0.22f) else Color(0x18FFFFFF),
@@ -126,8 +125,7 @@ private fun HourlyItemCard(
             .glassBorder(
                 width = 1.dp,
                 color = borderColor,
-                shape = RoundedCornerShape(18.dp),
-                frameless = frameless
+                shape = RoundedCornerShape(18.dp)
             )
             .padding(vertical = 12.dp, horizontal = 4.dp),
         contentAlignment = Alignment.Center

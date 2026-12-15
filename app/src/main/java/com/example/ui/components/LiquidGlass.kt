@@ -31,7 +31,6 @@ import com.example.data.model.SkyType
 import kotlin.math.cos
 import kotlin.math.sin
 
-val LocalFramelessAdminMode = compositionLocalOf { false }
 val LocalAppAccentColor = compositionLocalOf { Color(0xFFFFD54F) }
 val LocalCardCornerRadius = compositionLocalOf { 26.dp }
 val LocalGlassOpacity = compositionLocalOf { 1.0f }
@@ -40,16 +39,14 @@ val LocalAnimateLiquidBackground = compositionLocalOf { true }
 fun Modifier.glassBorder(
     width: Dp,
     color: Color,
-    shape: Shape,
-    frameless: Boolean
-): Modifier = if (frameless) this else this.border(width = width, color = color, shape = shape)
+    shape: Shape
+): Modifier = this.border(width = width, color = color, shape = shape)
 
 fun Modifier.glassBorder(
     width: Dp,
     brush: Brush,
-    shape: Shape,
-    frameless: Boolean
-): Modifier = if (frameless) this else this.border(width = width, brush = brush, shape = shape)
+    shape: Shape
+): Modifier = this.border(width = width, brush = brush, shape = shape)
 
 private val LightLiquidGlassFill = Brush.verticalGradient(
     colors = listOf(
@@ -283,7 +280,6 @@ fun LiquidGlassCard(
     borderWidth: Dp = 1.2.dp,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val frameless = LocalFramelessAdminMode.current
     val customRadius = LocalCardCornerRadius.current
     val glassOpacity = LocalGlassOpacity.current
     val effectiveShape = shape ?: RoundedCornerShape(customRadius)
@@ -301,23 +297,16 @@ fun LiquidGlassCard(
             .glassBorder(
                 width = borderWidth,
                 brush = SpecularGlassBorder,
-                shape = effectiveShape,
-                frameless = frameless
+                shape = effectiveShape
             )
-            .then(
-                if (frameless) {
-                    Modifier
-                } else {
-                    Modifier.drawBehind {
-                        drawLine(
-                            brush = TopSpecularBrush,
-                            start = Offset(size.width * 0.08f, 1.2f),
-                            end = Offset(size.width * 0.92f, 1.2f),
-                            strokeWidth = 1.6f
-                        )
-                    }
-                }
-            )
+            .drawBehind {
+                drawLine(
+                    brush = TopSpecularBrush,
+                    start = Offset(size.width * 0.08f, 1.2f),
+                    end = Offset(size.width * 0.92f, 1.2f),
+                    strokeWidth = 1.6f
+                )
+            }
     ) {
         content()
     }

@@ -257,8 +257,6 @@ object CityPreferences {
 
     private const val KEY_FIRST_LAUNCH_COMPLETED = "first_launch_city_setup_completed"
     private const val KEY_APP_LANGUAGE_MODE = "app_language_mode"
-    private const val KEY_ADMIN_SESSION_ACTIVE = "admin_session_active"
-    private const val KEY_ADMIN_LEGACY_FRAMELESS = "admin_legacy_frameless"
     private const val KEY_PRO_SUBSCRIBED = "danny_weather_pro_subscribed"
     private const val KEY_VIP_WHITELISTED_CACHE = "danny_weather_vip_whitelisted_cache"
     private const val KEY_CONNECTED_UPDATE_NOTIF_KEY = "connected_account_update_notif_key"
@@ -299,28 +297,6 @@ object CityPreferences {
             .edit()
             .putString(KEY_CONNECTED_UPDATE_NOTIF_KEY, key)
             .apply()
-    }
-
-    fun saveAdminSession(
-        context: Context,
-        isAdmin: Boolean,
-        isLegacyFrameless: Boolean
-    ) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean(KEY_ADMIN_SESSION_ACTIVE, isAdmin)
-            .putBoolean(KEY_ADMIN_LEGACY_FRAMELESS, isLegacyFrameless)
-            .apply()
-    }
-
-    fun isAdminSessionActive(context: Context): Boolean {
-        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getBoolean(KEY_ADMIN_SESSION_ACTIVE, false)
-    }
-
-    fun isAdminLegacyFramelessActive(context: Context): Boolean {
-        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getBoolean(KEY_ADMIN_LEGACY_FRAMELESS, true)
     }
 
     fun saveProSubscribed(context: Context, subscribed: Boolean) {

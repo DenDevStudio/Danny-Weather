@@ -55,16 +55,6 @@ object SecurityWebhookReporter {
         }
     }
 
-    suspend fun reportFailedAdminLogin(
-        attemptedLogin: String,
-        webhookUrl: String = BuildConfig.ADMIN_ALERT_WEBHOOK_URL
-    ): Boolean = reportEmergencyAlert(
-        eventType = "failed_admin_login",
-        message = "Невірна спроба входу в DenDev Studio (логін: ${attemptedLogin.trim().take(80).ifBlank { "<порожній>" }})",
-        extraFields = mapOf("attemptedLogin" to attemptedLogin.trim().take(80)),
-        webhookUrl = webhookUrl
-    )
-
     suspend fun reportEmergencyAlert(
         eventType: String,
         message: String,

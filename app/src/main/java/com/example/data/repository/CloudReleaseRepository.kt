@@ -267,9 +267,14 @@ class CloudReleaseRepository(
      * Rules strictly permit querying only the caller's own verified email.
      */
     fun observeOwnVipStatus(): Flow<Boolean> = flow {
-        val email = auth.currentUser?.email?.trim()?.lowercase(Locale.ROOT)
+        val currentUser = auth.currentUser
+        val email = currentUser?.email?.trim()?.lowercase(Locale.ROOT)
         if (email.isNullOrBlank()) {
             emit(false)
+            return@flow
+        }
+        if (currentUser.isEmailVerified && isFreeProOwnerEmail(email)) {
+            emit(true)
             return@flow
         }
         val query = db.collection(COLLECTION_VIP_ACCESS)
@@ -495,11 +500,17 @@ class CloudReleaseRepository(
     }
 
     companion object {
+        const val OWNER_FREE_PRO_EMAIL = "dendevstudio26@gmail.com"
         const val COLLECTION_RELEASES = "app_releases"
         const val LATEST_RELEASE_DOC_ID = "latest"
         const val COLLECTION_VIP_ACCESS = "vip_access"
         const val COLLECTION_SECURITY_ALERTS = "security_alerts"
         private val EMAIL_REGEX = Regex("""^[^\s@]+@[^\s@]+\.[^\s@]+$""")
+
+        fun isFreeProOwnerEmail(rawEmail: String?): Boolean {
+            val normalized = rawEmail?.trim()?.lowercase(Locale.ROOT) ?: return false
+            return normalized == OWNER_FREE_PRO_EMAIL
+        }
 
         fun vipDocIdForEmail(rawEmail: String): String {
             val normalized = rawEmail.trim().lowercase(Locale.ROOT)

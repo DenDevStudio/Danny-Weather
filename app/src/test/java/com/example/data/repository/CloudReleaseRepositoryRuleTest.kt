@@ -171,9 +171,30 @@ class CloudReleaseRepositoryRuleTest : FirestoreEmulatorTestBase() {
         assertTrue(attempt.exceptionOrNull() is IllegalStateException)
     }
 
+    @Test
+    fun ownerAccount_dendevstudio26_getsFree14DayAccessWhenVerified() = runBlocking {
+        signInTestUser(OWNER_STUDIO_EMAIL, markEmailVerified = true)
+        val ownerRepo = CloudReleaseRepository(firestore, auth)
+        val isVerifiedOwnerVip = withTimeout(FLOW_TIMEOUT_MS) {
+            ownerRepo.observeOwnVipStatus().first()
+        }
+        assertTrue(isVerifiedOwnerVip)
+
+        // Toggle emailVerified back to false and re-sign-in so local FirebaseUser refreshes cleanly
+        signInTestUser(OWNER_STUDIO_EMAIL, markEmailVerified = false)
+        auth.signOut()
+        signInTestUser(OWNER_STUDIO_EMAIL, markEmailVerified = false)
+        val unverifiedRepo = CloudReleaseRepository(firestore, auth)
+        val isUnverifiedOwnerVip = withTimeout(FLOW_TIMEOUT_MS) {
+            unverifiedRepo.observeOwnVipStatus().first()
+        }
+        assertFalse(isUnverifiedOwnerVip)
+    }
+
     private companion object {
         const val ADMIN_EMAIL = "danyloandtadik@gmail.com"
         const val UNVERIFIED_ADMIN_EMAIL = "danyloandtadik@gmail.com"
+        const val OWNER_STUDIO_EMAIL = "dendevstudio26@gmail.com"
         const val FRIEND_EMAIL = "friend@test.com"
         const val OTHER_EMAIL = "stranger@test.com"
         const val DEFAULT_TIMEOUT_MS = 5000L

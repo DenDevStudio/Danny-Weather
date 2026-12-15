@@ -62,7 +62,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.City
 import com.example.data.model.CityArticleInfo
-import com.example.data.model.STRYI_CITY
 import com.example.data.model.WorldRegion
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.i18n.localizedName
@@ -81,7 +80,6 @@ fun WorldCitiesSection(
     searchQuery: String,
     searchResults: List<City>,
     isSearching: Boolean,
-    isAdminLegacyMode: Boolean = false,
     listState: LazyListState = rememberLazyListState(),
     onRegionSelected: (WorldRegion) -> Unit,
     onSearchQueryChanged: (String) -> Unit,
@@ -93,7 +91,6 @@ fun WorldCitiesSection(
     val strings = LocalAppStrings.current
     val lang = strings.language
     val pinnedIds = remember(pinnedCities) { pinnedCities.map { it.id }.toSet() }
-    val frameless = LocalFramelessAdminMode.current
 
     val displayedCities = remember(searchQuery, searchResults, presetCities, selectedRegion) {
         if (searchQuery.isNotBlank()) {
@@ -114,15 +111,6 @@ fun WorldCitiesSection(
         contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        if (isAdminLegacyMode) {
-            item(key = "admin_classic_stryi", contentType = "classic_card") {
-                AdminClassicStryiCard(
-                    selectedCity = selectedCity,
-                    onSelectCityWeather = onSelectCityWeather,
-                    onInspectCity = onInspectCity
-                )
-            }
-        }
 
         // Search card
         item(key = "world_search_card", contentType = "search_card") {
@@ -205,8 +193,8 @@ fun WorldCitiesSection(
                         .testTag("world_city_search_input"),
                     shape = RoundedCornerShape(16.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = if (frameless) Color.Transparent else Color(0xFFFFD54F),
-                        unfocusedBorderColor = if (frameless) Color.Transparent else Color(0x44FFFFFF),
+                        focusedBorderColor = Color(0xFFFFD54F),
+                        unfocusedBorderColor = Color(0x44FFFFFF),
                         focusedTextColor = Color.White,
                         unfocusedTextColor = Color.White,
                         cursorColor = Color(0xFFFFD54F),
@@ -244,8 +232,7 @@ fun WorldCitiesSection(
                                     .glassBorder(
                                         width = 1.dp,
                                         color = chipBorder,
-                                        shape = RoundedCornerShape(14.dp),
-                                        frameless = frameless
+                                        shape = RoundedCornerShape(14.dp)
                                     )
                                     .clickable(
                                         interactionSource = chipInteraction,
@@ -331,74 +318,6 @@ fun WorldCitiesSection(
     }
 }
 
-@Composable
-private fun AdminClassicStryiCard(
-    selectedCity: City,
-    onSelectCityWeather: (City) -> Unit,
-    onInspectCity: (City) -> Unit
-) {
-    val strings = LocalAppStrings.current
-    val lang = strings.language
-    val primaryStryi = remember { STRYI_CITY.copy(isPrimary = true) }
-    val isSelected = selectedCity.id == primaryStryi.id
-    val cardBg by animateColorAsState(
-        targetValue = if (isSelected) Color(0x28FFD54F) else Color(0x14FFFFFF),
-        animationSpec = tween(260, easing = AppleMotion.EaseOut),
-        label = "stryiBg"
-    )
-    val interactionSource = remember { MutableInteractionSource() }
-
-    LiquidGlassCard(shape = RoundedCornerShape(24.dp)) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(18.dp)
-                .applePressScale(interactionSource, pressedScale = 0.97f)
-                .clip(RoundedCornerShape(16.dp))
-                .background(cardBg)
-                .clickable(
-                    interactionSource = interactionSource,
-                    indication = androidx.compose.material3.ripple()
-                ) {
-                    onInspectCity(primaryStryi)
-                    onSelectCityWeather(primaryStryi)
-                }
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "${primaryStryi.flagEmoji} ${primaryStryi.localizedName(lang)}",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (isSelected) Color(0xFFFFD54F) else Color.White
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = strings.primaryCityBadge,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFFFFD54F)
-                    )
-                }
-                Text(
-                    text = primaryStryi.localizedSubtitle(lang),
-                    fontSize = 11.sp,
-                    color = Color.White.copy(alpha = 0.78f)
-                )
-            }
-            Icon(
-                imageVector = Icons.Rounded.WbSunny,
-                contentDescription = strings.showWeatherHere,
-                tint = if (isSelected) Color(0xFFFFD54F) else Color.White.copy(alpha = 0.7f),
-                modifier = Modifier.size(20.dp)
-            )
-        }
-    }
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CityAboutReaderCard(
@@ -409,7 +328,6 @@ private fun CityAboutReaderCard(
     onShowWeather: () -> Unit,
     onTogglePin: () -> Unit
 ) {
-    val frameless = LocalFramelessAdminMode.current
     val strings = LocalAppStrings.current
     val lang = strings.language
     LiquidGlassCard(
@@ -509,7 +427,7 @@ private fun CityAboutReaderCard(
                     .animateContentSize(animationSpec = AppleMotion.fluidSpring())
                     .clip(RoundedCornerShape(16.dp))
                     .background(Color(0x16FFFFFF))
-                    .glassBorder(0.8.dp, Color(0x2BFFFFFF), RoundedCornerShape(16.dp), frameless)
+                    .glassBorder(0.8.dp, Color(0x2BFFFFFF), RoundedCornerShape(16.dp))
                     .padding(14.dp)
             ) {
                 Crossfade(
@@ -619,8 +537,7 @@ private fun CityAboutReaderCard(
                         .glassBorder(
                             width = 1.dp,
                             color = pinBorder,
-                            shape = RoundedCornerShape(14.dp),
-                            frameless = frameless
+                            shape = RoundedCornerShape(14.dp)
                         )
                         .clickable(
                             interactionSource = pinInteraction,
@@ -657,12 +574,11 @@ private fun CityMetaChip(
     icon: ImageVector,
     label: String
 ) {
-    val frameless = LocalFramelessAdminMode.current
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(10.dp))
             .background(Color(0x1CFFFFFF))
-            .glassBorder(0.8.dp, Color(0x2BFFFFFF), RoundedCornerShape(10.dp), frameless)
+            .glassBorder(0.8.dp, Color(0x2BFFFFFF), RoundedCornerShape(10.dp))
             .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

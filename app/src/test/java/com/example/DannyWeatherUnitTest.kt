@@ -10,8 +10,6 @@ import com.example.data.model.WeatherCodeMapper
 import com.example.data.model.WeatherHomeBlock
 import com.example.data.model.WorldRegion
 import com.example.data.model.countryCodeToFlag
-import com.example.ui.components.SecretCredentials
-import com.example.ui.components.SecretGestureDetector
 import com.example.ui.viewmodel.WeatherViewModel
 import com.example.util.SecurityWebhookReporter
 import com.example.util.UpdateNotificationHelper
@@ -68,13 +66,16 @@ class DannyWeatherUnitTest {
     }
 
     @Test
-    fun proAccess_grantsAccessForAdminVipAndPaidProOnly() {
+    fun proAccess_grantsAccessForVipOwnerAndPaidProOnly() {
         val freeUser = com.example.ui.viewmodel.WeatherUiState()
         assertFalse(freeUser.isProAccessGranted)
+        assertFalse(freeUser.copy(isGoogleSignedIn = false, cloudUserEmail = "dendevstudio26@gmail.com").isProAccessGranted)
+        assertFalse(freeUser.copy(isGoogleSignedIn = true, cloudUserEmail = "stranger@gmail.com").isProAccessGranted)
 
-        assertTrue(freeUser.copy(isAdminMode = true).isProAccessGranted)
         assertTrue(freeUser.copy(isVipWhitelisted = true).isProAccessGranted)
         assertTrue(freeUser.copy(isProSubscribed = true).isProAccessGranted)
+        assertTrue(freeUser.copy(isGoogleSignedIn = true, cloudUserEmail = "dendevstudio26@gmail.com").isProAccessGranted)
+        assertTrue(freeUser.copy(isGoogleSignedIn = true, cloudUserEmail = "  DenDevStudio26@gmail.com ").isProAccessGranted)
     }
 
     @Test
@@ -250,79 +251,6 @@ class DannyWeatherUnitTest {
         val windMs = 10.0
         val windKmh = windMs * 3.6
         assertEquals(36.0, windKmh, 0.01)
-    }
-
-    @Test
-    fun secretCredentials_validatesSha256DigestsSafelyWithoutPlaintext() {
-        val sampleLogin = "TestAdmin"
-        val samplePass = "TestPass123"
-        val expectedLoginHash = SecretCredentials.sha256Hex("dw_login_v2:$sampleLogin")
-        val expectedPassHash = SecretCredentials.sha256Hex("dw_pass_v2:$samplePass")
-
-        assertTrue(
-            SecretCredentials.isValidWithHashes(
-                sampleLogin,
-                samplePass,
-                expectedLoginHash,
-                expectedPassHash
-            )
-        )
-        assertTrue(
-            SecretCredentials.isValidWithHashes(
-                "  $sampleLogin  ",
-                samplePass,
-                expectedLoginHash,
-                expectedPassHash
-            )
-        )
-        assertFalse(
-            SecretCredentials.isValidWithHashes(
-                sampleLogin.lowercase(),
-                samplePass,
-                expectedLoginHash,
-                expectedPassHash
-            )
-        )
-        assertFalse(
-            SecretCredentials.isValidWithHashes(
-                sampleLogin,
-                "wrong",
-                expectedLoginHash,
-                expectedPassHash
-            )
-        )
-        assertFalse(SecretCredentials.isValid("", ""))
-        assertEquals(64, SecretCredentials.EXPECTED_LOGIN_SHA256.length)
-        assertEquals(64, SecretCredentials.EXPECTED_PASSWORD_SHA256.length)
-    }
-
-    @Test
-    fun secretGestureDetector_requires5sHoldFollowedByRelaxedDoubleTap() {
-        val detector = SecretGestureDetector()
-
-        // Double tap without prior 5s hold must NOT unlock
-        assertFalse(detector.onTapReleased(pressDurationMs = 80L, nowMs = 1000L))
-        assertFalse(detector.onTapReleased(pressDurationMs = 80L, nowMs = 1500L))
-
-        // After 5s hold completes, calm "раз — два" double tap (1.5s apart) unlocks
-        detector.onHoldCompleted(nowMs = 10_000L)
-        assertTrue(detector.isArmed(10_500L))
-        assertFalse(detector.onTapReleased(pressDurationMs = 120L, nowMs = 10_500L))
-        assertTrue(detector.onTapReleased(pressDurationMs = 120L, nowMs = 12_000L))
-
-        // Detector resets after successful unlock
-        assertFalse(detector.isArmed(12_100L))
-        assertFalse(detector.onTapReleased(pressDurationMs = 90L, nowMs = 12_200L))
-    }
-
-    @Test
-    fun secretGestureDetector_expiresIfDoubleTapIsTooLate() {
-        val detector = SecretGestureDetector()
-        detector.onHoldCompleted(nowMs = 20_000L)
-        // Window expired (> 10s after lifting)
-        assertFalse(detector.isArmed(30_500L))
-        assertFalse(detector.onTapReleased(pressDurationMs = 80L, nowMs = 30_500L))
-        assertFalse(detector.onTapReleased(pressDurationMs = 80L, nowMs = 30_900L))
     }
 
     @Test

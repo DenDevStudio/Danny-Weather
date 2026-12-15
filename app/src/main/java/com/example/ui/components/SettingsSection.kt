@@ -1,18 +1,12 @@
 package com.example.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,17 +14,15 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Air
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -49,29 +41,19 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlin.math.roundToInt
 import com.example.data.model.AppCustomizationConfig
 import com.example.data.model.PressureUnit
 import com.example.data.model.TemperatureUnit
@@ -79,7 +61,7 @@ import com.example.data.model.UserWeatherSettings
 import com.example.data.model.WindUnit
 import com.example.ui.i18n.AppLanguage
 import com.example.ui.i18n.LocalAppStrings
-import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 
 @Composable
 fun SettingsSection(
@@ -89,44 +71,18 @@ fun SettingsSection(
     onWindUnitChange: (WindUnit) -> Unit,
     appLanguageOverride: AppLanguage? = null,
     onAppLanguageChange: (AppLanguage?) -> Unit = {},
-    onOpenSecretLogin: () -> Unit = {},
     versionBannerText: String = AppCustomizationConfig.DEFAULT_VERSION_BANNER_UK,
     isGoogleSignedIn: Boolean = false,
     cloudUserEmail: String? = null,
     isProUnlocked: Boolean = false,
     isVipWhitelisted: Boolean = false,
-    isAdminMode: Boolean = false,
     onOpenProUpgrade: () -> Unit = {},
     onSignInWithGoogle: () -> Unit = {},
     onSignOutGoogle: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
-    val haptic = LocalHapticFeedback.current
-    val frameless = LocalFramelessAdminMode.current
     val accentColor = LocalAppAccentColor.current
-    val secretGestureDetector = remember { SecretGestureDetector() }
-    var stepOneVisible by remember { mutableStateOf(false) }
-    var stepOneTimerRunning by remember { mutableStateOf(false) }
-    var stepOneDeadlineMs by remember { mutableLongStateOf(0L) }
-    var remainingSeconds by remember {
-        mutableIntStateOf((SecretGestureDetector.ARMED_WINDOW_MS / 1000L).toInt())
-    }
-
-    LaunchedEffect(stepOneTimerRunning, stepOneDeadlineMs) {
-        if (!stepOneTimerRunning) return@LaunchedEffect
-        while (true) {
-            val remainingMs = stepOneDeadlineMs - System.currentTimeMillis()
-            if (remainingMs <= 0L) {
-                stepOneVisible = false
-                stepOneTimerRunning = false
-                secretGestureDetector.reset()
-                break
-            }
-            remainingSeconds = ((remainingMs + 999L) / 1000L).toInt().coerceAtLeast(1)
-            delay(100L)
-        }
-    }
     LiquidGlassCard(
         modifier = modifier
     ) {
@@ -312,8 +268,7 @@ fun SettingsSection(
                     .glassBorder(
                         0.8.dp,
                         proBorder,
-                        RoundedCornerShape(16.dp),
-                        frameless
+                        RoundedCornerShape(16.dp)
                     )
                     .padding(14.dp)
                     .testTag("settings_pro_card"),
@@ -339,7 +294,7 @@ fun SettingsSection(
                         )
                         Text(
                             text = when {
-                                isVipWhitelisted || isAdminMode -> strings.proCardActiveVipSubtitle
+                                isVipWhitelisted -> strings.proCardActiveVipSubtitle
                                 isProUnlocked -> strings.proCardActiveProSubtitle
                                 else -> strings.proCardLockedSubtitle
                             },
@@ -381,7 +336,7 @@ fun SettingsSection(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp))
                     .background(Color(0x14FFFFFF))
-                    .glassBorder(0.8.dp, Color(0x33FFFFFF), RoundedCornerShape(16.dp), frameless)
+                    .glassBorder(0.8.dp, Color(0x33FFFFFF), RoundedCornerShape(16.dp))
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -456,71 +411,15 @@ fun SettingsSection(
 
             HorizontalDivider(color = Color(0x1AFFFFFF), thickness = 0.5.dp)
 
-            // About Danny Weather (entire version block accepts 5s hold + relaxed double-tap)
+            // About Danny Weather
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp))
                     .background(Color(0x18FFFFFF))
-                    .glassBorder(0.8.dp, Color(0x33FFFFFF), RoundedCornerShape(16.dp), frameless)
+                    .glassBorder(0.8.dp, Color(0x33FFFFFF), RoundedCornerShape(16.dp))
                     .padding(14.dp)
-                    .testTag("version_info_row")
-                    .pointerInput(Unit) {
-                        val holdSlopPx = 80.dp.toPx()
-                        val tapSlopPx = 48.dp.toPx()
-                        awaitEachGesture {
-                            val down = awaitFirstDown(
-                                requireUnconsumed = false,
-                                pass = PointerEventPass.Initial
-                            )
-                            val pressStartMs = System.currentTimeMillis()
-                            var maxDistancePx = 0f
-                            val earlyOutcome = withTimeoutOrNull(SecretGestureDetector.HOLD_DURATION_MS) {
-                                var outcome = 0
-                                while (true) {
-                                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                                    val pointer = event.changes.firstOrNull { it.id == down.id }
-                                    if (pointer == null || !pointer.pressed) {
-                                        outcome = if (maxDistancePx <= tapSlopPx) 1 else 0
-                                        break
-                                    }
-                                    val distance = (pointer.position - down.position).getDistance()
-                                    if (distance > maxDistancePx) maxDistancePx = distance
-                                    if (distance > holdSlopPx) {
-                                        outcome = 0
-                                        break
-                                    }
-                                }
-                                outcome
-                            }
-
-                            if (earlyOutcome == null) {
-                                // 5 seconds continuous hold completed anywhere on the version block
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                stepOneVisible = true
-                                stepOneTimerRunning = false
-                                remainingSeconds = (SecretGestureDetector.ARMED_WINDOW_MS / 1000L).toInt()
-                                while (true) {
-                                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                                    val pointer = event.changes.firstOrNull { it.id == down.id }
-                                    if (pointer == null || !pointer.pressed) break
-                                }
-                                val completedAt = System.currentTimeMillis()
-                                secretGestureDetector.onHoldCompleted(completedAt)
-                                stepOneDeadlineMs = completedAt + SecretGestureDetector.ARMED_WINDOW_MS
-                                stepOneTimerRunning = true
-                            } else if (earlyOutcome == 1) {
-                                val nowMs = System.currentTimeMillis()
-                                val pressDurationMs = nowMs - pressStartMs
-                                if (secretGestureDetector.onTapReleased(pressDurationMs, nowMs)) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    stepOneVisible = false
-                                    stepOneTimerRunning = false
-                                    onOpenSecretLogin()
-                                }
-                            }
-                        }
-                    },
+                    .testTag("version_info_row"),
                 verticalAlignment = Alignment.Top
             ) {
                 Box(
@@ -553,33 +452,6 @@ fun SettingsSection(
                             fontWeight = FontWeight.Bold,
                             color = Color.White
                         )
-                    }
-                    AnimatedVisibility(
-                        visible = stepOneVisible,
-                        enter = fadeIn() + expandVertically(),
-                        exit = fadeOut() + shrinkVertically()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 2.dp, bottom = 2.dp)
-                                .testTag("secret_step_one_timer"),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = strings.firstStepCompleted,
-                                fontSize = 6.sp,
-                                fontWeight = FontWeight.Normal,
-                                color = Color.White.copy(alpha = 0.05f)
-                            )
-                            Text(
-                                text = if (stepOneTimerRunning) "${remainingSeconds}s" else "•",
-                                fontSize = 6.sp,
-                                fontWeight = FontWeight.Normal,
-                                color = Color.White.copy(alpha = 0.05f)
-                            )
-                        }
                     }
                     Text(
                         text = strings.copyrightFooter,
@@ -630,7 +502,6 @@ private fun <T> UnitToggleRow(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        val frameless = LocalFramelessAdminMode.current
         val accentColor = LocalAppAccentColor.current
         val selectedIdx = options.indexOfFirst { it.first == selectedOption }.coerceAtLeast(0)
         val animatedIndex by animateFloatAsState(
@@ -644,7 +515,7 @@ private fun <T> UnitToggleRow(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
                 .background(Color(0x14FFFFFF))
-                .glassBorder(0.8.dp, Color(0x22FFFFFF), RoundedCornerShape(14.dp), frameless)
+                .glassBorder(0.8.dp, Color(0x22FFFFFF), RoundedCornerShape(14.dp))
                 .padding(4.dp)
         ) {
             val count = options.size.coerceAtLeast(1)

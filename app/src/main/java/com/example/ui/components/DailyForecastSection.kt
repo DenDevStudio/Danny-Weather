@@ -60,7 +60,6 @@ fun DailyForecastSection(
     if (dailyItems.isEmpty()) return
     val strings = LocalAppStrings.current
     val accentColor = LocalAppAccentColor.current
-    val frameless = LocalFramelessAdminMode.current
 
     val visibleItems = if (isProUnlocked) dailyItems else dailyItems.take(7)
     val lockedExtraCount = (dailyItems.size - 7).coerceAtLeast(0)
@@ -117,7 +116,7 @@ fun DailyForecastSection(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(accentColor.copy(alpha = 0.2f))
-                                .glassBorder(0.8.dp, accentColor.copy(alpha = 0.65f), RoundedCornerShape(8.dp), frameless)
+                                .glassBorder(0.8.dp, accentColor.copy(alpha = 0.65f), RoundedCornerShape(8.dp))
                                 .padding(horizontal = 7.dp, vertical = 2.dp)
                         ) {
                             Text(

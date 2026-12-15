@@ -8,12 +8,10 @@ import com.example.data.api.OpenMeteoApi
 import com.example.data.local.CityPreferences
 import com.example.data.local.WeatherDatabase
 import com.example.data.model.AppAccentTheme
-import com.example.data.model.AppCustomizationConfig
 import com.example.data.model.City
 import com.example.data.model.FullWeatherData
 import com.example.data.model.PressureUnit
 import com.example.data.model.ReleaseUpdateNotice
-import com.example.data.model.STRYI_CITY
 import com.example.data.model.SkyType
 import com.example.data.model.TemperatureUnit
 import com.example.data.model.WeatherHomeBlock
@@ -21,12 +19,10 @@ import com.example.data.model.WindUnit
 import com.example.data.model.WorldRegion
 import com.example.data.repository.CloudReleaseRepository
 import com.example.data.repository.WeatherRepository
-import com.example.ui.components.SecretCredentials
 import com.example.ui.i18n.AppLanguage
 import com.example.ui.i18n.AppStrings
 import com.example.ui.i18n.filterCitiesLocally
 import com.example.ui.i18n.localizedName
-import com.example.util.SecurityWebhookReporter
 import com.example.widget.DannyWeatherWidgetProvider
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -72,41 +68,33 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
     private var articleJob: Job? = null
     private var cloudReleaseJob: Job? = null
     private var ownVipJob: Job? = null
-    private var adminVipListJob: Job? = null
-    private var securityAlertsJob: Job? = null
     private var lastBroadcastEmergencyId: String? = null
-    private var nonAdminCity: City? = null
-    private var nonAdminPinnedCities: List<City>? = null
 
     private val authStateListener = FirebaseAuth.AuthStateListener { auth ->
         val user = auth.currentUser
         if (user != null) {
+            val isOwnerFreePro = user.isEmailVerified &&
+                CloudReleaseRepository.isFreeProOwnerEmail(user.email)
+            if (isOwnerFreePro) {
+                CityPreferences.saveVipWhitelistedCache(getApplication(), true)
+            }
             _uiState.update {
                 it.copy(
                     isGoogleSignedIn = true,
                     cloudUserEmail = user.email,
+                    isVipWhitelisted = if (isOwnerFreePro) true else it.isVipWhitelisted,
                     cloudSyncError = null
                 )
             }
             startOwnVipObserver()
-            if (_uiState.value.isAdminMode) {
-                startAdminVipListObserver()
-            }
-            if (_uiState.value.isAdminMode || SecurityWebhookReporter.isAuthorizedAdminEmail(user.email)) {
-                startSecurityAlertsObserver()
-            }
         } else {
             stopOwnVipObserver()
-            stopAdminVipListObserver()
-            stopSecurityAlertsObserver()
             CityPreferences.saveVipWhitelistedCache(getApplication(), false)
             _uiState.update {
                 it.copy(
                     isGoogleSignedIn = false,
                     cloudUserEmail = null,
                     isVipWhitelisted = false,
-                    vipEntries = emptyList(),
-                    securityAlerts = emptyList(),
                     pendingConnectedAccountNotice = false
                 )
             }
@@ -116,14 +104,6 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
     init {
         val savedCity = CityPreferences.getSelectedCity(application)
         val savedPinned = CityPreferences.getPinnedCities(application)
-        nonAdminCity = savedCity
-        nonAdminPinnedCities = savedPinned
-
-        val persistedAdmin = CityPreferences.isAdminSessionActive(application)
-        val persistedLegacy = persistedAdmin && CityPreferences.isAdminLegacyFramelessActive(application)
-
-        val initialCity = if (persistedLegacy) STRYI_CITY.copy(isPrimary = true) else savedCity
-        val initialPinned = if (persistedLegacy) listOf(STRYI_CITY.copy(isPrimary = true)) else savedPinned
 
         val initialTempUnit = CityPreferences.getTempUnit(application)
         val initialBlockOrder = CityPreferences.getHomeBlockOrder(application)
@@ -137,25 +117,22 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
 
         _uiState.update {
             it.copy(
-                selectedCity = initialCity,
-                inspectedCity = initialCity,
-                pinnedCities = initialPinned,
-                isAdminMode = persistedAdmin,
-                isAdminLegacyFrameless = persistedLegacy,
+                selectedCity = savedCity,
+                inspectedCity = savedCity,
+                pinnedCities = savedPinned,
                 isProSubscribed = initialPro,
                 isVipWhitelisted = initialVip,
                 settings = it.settings.copy(tempUnit = initialTempUnit),
                 homeBlockOrder = initialBlockOrder,
                 releaseUpdateNotice = initialUpdateNotice,
                 customization = initialCustomization,
-                debugSkyOverride = initialCustomization.savedSkyOverride,
                 appLanguage = resolvedLanguage,
                 appLanguageOverride = languageOverride,
                 isFirstLaunchPickerVisible = showFirstLaunch
             )
         }
-        loadWeather(initialCity)
-        inspectCity(initialCity)
+        loadWeather(savedCity)
+        inspectCity(savedCity)
         startCloudReleaseObserver()
         firebaseAuth?.addAuthStateListener(authStateListener)
     }
@@ -242,48 +219,6 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
         ownVipJob = null
     }
 
-    private fun startAdminVipListObserver() {
-        if (firebaseAuth?.currentUser == null) return
-        stopAdminVipListObserver()
-        adminVipListJob = viewModelScope.launch {
-            cloudReleaseRepository.observeAllVipEmails()
-                .catch {
-                    // Non-admin or offline: ignore gracefully
-                }
-                .collect { entries ->
-                    _uiState.update { it.copy(vipEntries = entries) }
-                }
-        }
-    }
-
-    private fun stopAdminVipListObserver() {
-        adminVipListJob?.cancel()
-        adminVipListJob = null
-    }
-
-    private fun startSecurityAlertsObserver() {
-        val currentEmail = firebaseAuth?.currentUser?.email
-        if (firebaseAuth?.currentUser == null || !SecurityWebhookReporter.isAuthorizedAdminEmail(currentEmail)) {
-            return
-        }
-        stopSecurityAlertsObserver()
-        securityAlertsJob = viewModelScope.launch {
-            cloudReleaseRepository.observeSecurityAlerts()
-                .catch { error ->
-                    if (error is CancellationException) throw error
-                    // Ignore permission/offline failures gracefully
-                }
-                .collect { alerts ->
-                    _uiState.update { it.copy(securityAlerts = alerts) }
-                }
-        }
-    }
-
-    private fun stopSecurityAlertsObserver() {
-        securityAlertsJob?.cancel()
-        securityAlertsJob = null
-    }
-
     private fun stopCloudReleaseObserver() {
         cloudReleaseJob?.cancel()
         cloudReleaseJob = null
@@ -294,8 +229,6 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
         firebaseAuth?.removeAuthStateListener(authStateListener)
         stopCloudReleaseObserver()
         stopOwnVipObserver()
-        stopAdminVipListObserver()
-        stopSecurityAlertsObserver()
     }
 
     fun loadWeather(city: City = _uiState.value.selectedCity, isRefresh: Boolean = false) {
@@ -356,16 +289,7 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun selectCity(city: City, switchToWeatherTab: Boolean = false) {
-        val state = _uiState.value
-        val resolvedCity = if (state.isAdminMode && state.isAdminLegacyFrameless && city.id == STRYI_CITY.id) {
-            city.copy(isPrimary = true)
-        } else {
-            city
-        }
-        if (!(state.isAdminMode && state.isAdminLegacyFrameless)) {
-            CityPreferences.saveSelectedCity(getApplication(), resolvedCity)
-            nonAdminCity = resolvedCity
-        }
+        CityPreferences.saveSelectedCity(getApplication(), city)
         _uiState.update {
             it.copy(
                 isCityPickerVisible = false,
@@ -374,23 +298,19 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
                 selectedTab = if (switchToWeatherTab) 0 else it.selectedTab
             )
         }
-        loadWeather(resolvedCity)
-        inspectCity(resolvedCity)
+        loadWeather(city)
+        inspectCity(city)
     }
 
     fun togglePinCity(city: City) {
-        val state = _uiState.value
-        val currentPinned = state.pinnedCities
+        val currentPinned = _uiState.value.pinnedCities
         val exists = currentPinned.any { it.id == city.id }
         val updated = if (exists) {
             currentPinned.filterNot { it.id == city.id }
         } else {
             listOf(city) + currentPinned
         }
-        if (!(state.isAdminMode && state.isAdminLegacyFrameless)) {
-            CityPreferences.savePinnedCities(getApplication(), updated)
-            nonAdminPinnedCities = updated
-        }
+        CityPreferences.savePinnedCities(getApplication(), updated)
         _uiState.update { it.copy(pinnedCities = updated) }
     }
 
@@ -582,368 +502,13 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun openSecretLogin() {
-        _uiState.update {
-            it.copy(
-                isSecretLoginVisible = true,
-                secretLoginError = null
-            )
-        }
-    }
-
-    fun dismissSecretLogin() {
-        _uiState.update {
-            it.copy(
-                isSecretLoginVisible = false,
-                secretLoginError = null
-            )
-        }
-    }
-
-    fun submitSecretCredentials(login: String, password: String) {
-        if (SecretCredentials.isValid(login, password)) {
-            val currentState = _uiState.value
-            if (!currentState.isAdminMode) {
-                nonAdminCity = currentState.selectedCity
-                nonAdminPinnedCities = currentState.pinnedCities
-            }
-            CityPreferences.saveAdminSession(
-                context = getApplication(),
-                isAdmin = true,
-                isLegacyFrameless = true
-            )
-            val adminPrimaryStryi = STRYI_CITY.copy(isPrimary = true)
-            val adminPinned = listOf(adminPrimaryStryi)
-            _uiState.update {
-                it.copy(
-                    isSecretLoginVisible = false,
-                    isSecretMenuUnlocked = true,
-                    isAdminMode = true,
-                    isAdminLegacyFrameless = true,
-                    pinnedCities = adminPinned,
-                    secretLoginError = null,
-                    secretStatusMessage = "Вхід виконано • Сесію адміністратора збережено"
-                )
-            }
-            startAdminVipListObserver()
-            startSecurityAlertsObserver()
-            loadWeather(adminPrimaryStryi)
-            inspectCity(adminPrimaryStryi)
-        } else {
-            _uiState.update {
-                it.copy(secretLoginError = "Невірний логін або пароль")
-            }
-            viewModelScope.launch {
-                SecurityWebhookReporter.reportFailedAdminLogin(login)
-                if (firebaseAuth?.currentUser != null) {
-                    val attempted = login.trim().take(80).ifBlank { "<порожній>" }
-                    cloudReleaseRepository.reportSecurityAlertToCloud(
-                        eventType = "failed_admin_login",
-                        message = "Невдала спроба входу в DenDev Studio (логін: $attempted)"
-                    )
-                }
-            }
-        }
-    }
-
-    fun toggleAdminLegacyFrameless(enabled: Boolean) {
-        if (!_uiState.value.isAdminMode) return
-        CityPreferences.saveAdminSession(
-            context = getApplication(),
-            isAdmin = true,
-            isLegacyFrameless = enabled
-        )
-        if (enabled) {
-            val adminPrimaryStryi = STRYI_CITY.copy(isPrimary = true)
-            _uiState.update {
-                it.copy(
-                    isAdminLegacyFrameless = true,
-                    pinnedCities = listOf(adminPrimaryStryi),
-                    secretStatusMessage = "Активовано старшу версію: Стрий (без рамок)"
-                )
-            }
-            loadWeather(adminPrimaryStryi)
-            inspectCity(adminPrimaryStryi)
-        } else {
-            val restoredCity = nonAdminCity ?: CityPreferences.getSelectedCity(getApplication())
-            val restoredPinned = nonAdminPinnedCities ?: CityPreferences.getPinnedCities(getApplication())
-            _uiState.update {
-                it.copy(
-                    isAdminLegacyFrameless = false,
-                    pinnedCities = restoredPinned,
-                    secretStatusMessage = "Увімкнено стандартний інтерфейс v2.0"
-                )
-            }
-            loadWeather(restoredCity)
-            inspectCity(restoredCity)
-        }
-    }
-
-    // --- Self-Serve Live Studio Customizations ---
-
-    private fun applyCustomizationChange(
-        changeSummaryUk: String,
-        transform: (AppCustomizationConfig) -> AppCustomizationConfig
-    ) {
-        val updated = transform(_uiState.value.customization)
-        CityPreferences.saveCustomizationConfig(getApplication(), updated)
-        _uiState.update {
-            it.copy(
-                customization = updated,
-                debugSkyOverride = updated.savedSkyOverride,
-                hasUnpublishedAdminChanges = true,
-                secretStatusMessage = changeSummaryUk
-            )
-        }
-    }
-
-    fun updateAppTitle(title: String) {
-        val clean = title.take(28)
-        applyCustomizationChange("Змінено назву на «${clean.ifBlank { "Danny Weather" }}»") {
-            it.copy(appTitle = clean.ifBlank { "Danny Weather" })
-        }
-    }
-
-    fun updateHeaderBadge(badge: String) {
-        val clean = badge.trim().take(10)
-        applyCustomizationChange(
-            if (clean.isEmpty()) "Приховано бейдж шапки" else "Змінено бейдж на «$clean»"
-        ) {
-            it.copy(headerBadge = clean)
-        }
-    }
-
-    fun updateVersionBannerText(text: String) {
-        val clean = text.take(80)
-        applyCustomizationChange("Оновлено текст версії") {
-            it.copy(versionBannerText = clean.ifBlank { AppCustomizationConfig.DEFAULT_VERSION_BANNER_UK })
-        }
-    }
-
-    fun toggleHomeBlockVisibility(block: WeatherHomeBlock) {
-        val currentHidden = _uiState.value.customization.hiddenHomeBlocks
-        val willHide = block !in currentHidden
-        if (willHide && currentHidden.size >= WeatherHomeBlock.entries.size - 1) {
-            _uiState.update {
-                it.copy(secretStatusMessage = "Має залишатися видимим хоча б один блок")
-            }
-            return
-        }
-        val nextHidden = if (willHide) currentHidden + block else currentHidden - block
-        applyCustomizationChange(
-            if (willHide) "Приховано блок «${block.titleUk}»" else "Увімкнено блок «${block.titleUk}»"
-        ) {
-            it.copy(hiddenHomeBlocks = nextHidden)
-        }
-    }
-
-    fun toggleShowPinnedStrip(show: Boolean) {
-        applyCustomizationChange(
-            if (show) "Показано панель міст зверху" else "Приховано панель міст зверху"
-        ) {
-            it.copy(showPinnedStrip = show)
-        }
-    }
-
-    fun toggleShowWorldCitiesTab(show: Boolean) {
-        val currentlySelectedTab = _uiState.value.selectedTab
-        applyCustomizationChange(
-            if (show) "Увімкнено вкладку «Міста світу»" else "Приховано вкладку «Міста світу»"
-        ) {
-            it.copy(showWorldCitiesTab = show)
-        }
-        if (!show && currentlySelectedTab == 2) {
-            _uiState.update { it.copy(selectedTab = 0) }
-        }
-    }
-
-    fun setAccentTheme(theme: AppAccentTheme) {
-        val updated = _uiState.value.customization.copy(accentTheme = theme)
-        CityPreferences.saveCustomizationConfig(getApplication(), updated)
-        _uiState.update {
-            it.copy(
-                customization = updated,
-                secretStatusMessage = if (firebaseAuth?.currentUser != null) {
-                    "Синхронізація кольору «${theme.labelUk}» у хмарі..."
-                } else {
-                    "Колір змінено локально на «${theme.labelUk}». Увійдіть через Google для синхронізації всім."
-                }
-            )
-        }
-
-        if (firebaseAuth?.currentUser != null) {
-            viewModelScope.launch {
-                cloudReleaseRepository.updateCloudAccentTheme(
-                    accentTheme = theme,
-                    fallbackVersion = _uiState.value.releaseUpdateNotice.targetVersion.ifBlank { BuildConfig.VERSION_NAME },
-                    appTitle = updated.appTitle
-                ).onSuccess {
-                    _uiState.update {
-                        it.copy(secretStatusMessage = "Колір «${theme.labelUk}» синхронізовано для всіх у реальному часі!")
-                    }
-                }.onFailure { err ->
-                    _uiState.update {
-                        it.copy(secretStatusMessage = "Колір збережено локально: ${err.localizedMessage ?: "потрібен Google-акаунт адміна"}")
-                    }
-                }
-            }
-        }
-    }
-
-    fun setCardCornerRadius(radiusDp: Int) {
-        val clamped = radiusDp.coerceIn(12, 36)
-        applyCustomizationChange("Оновлено заокруглення карток ($clamped dp)") {
-            it.copy(cardCornerRadiusDp = clamped)
-        }
-    }
-
-    fun setGlassOpacity(level: Float) {
-        val clamped = level.coerceIn(0.4f, 1.6f)
-        val label = when {
-            clamped <= 0.75f -> "Ультра-прозоре"
-            clamped >= 1.25f -> "Насичене"
-            else -> "Стандартне"
-        }
-        applyCustomizationChange("Змінено прозорість скла: $label") {
-            it.copy(glassOpacityLevel = clamped)
-        }
-    }
-
-    fun setAnimateLiquidBackground(animate: Boolean) {
-        applyCustomizationChange(
-            if (animate) "Увімкнено живу анімацію скла" else "Вимкнено анімацію фону (економія)"
-        ) {
-            it.copy(animateLiquidBackground = animate)
-        }
-    }
-
-    fun setDefaultPresetCity(city: City) {
-        CityPreferences.saveSelectedCity(getApplication(), city)
-        _uiState.update {
-            it.copy(
-                selectedCity = city,
-                inspectedCity = city,
-                secretStatusMessage = "Стартове місто змінено на ${city.nameUk}"
-            )
-        }
-        loadWeather(city)
-        inspectCity(city)
-    }
-
-    fun resetAllCustomizations() {
-        val defaultCustomization = AppCustomizationConfig()
-        val defaultOrder = WeatherHomeBlock.DEFAULT_ORDER
-        CityPreferences.saveCustomizationConfig(getApplication(), defaultCustomization)
-        CityPreferences.saveHomeBlockOrder(getApplication(), defaultOrder)
-        _uiState.update {
-            it.copy(
-                customization = defaultCustomization,
-                homeBlockOrder = defaultOrder,
-                debugSkyOverride = null,
-                secretStatusMessage = "Усі налаштування скинуто до стандарту v2.0"
-            )
-        }
-    }
-
-    fun moveHomeBlock(index: Int, delta: Int) {
-        val current = _uiState.value.homeBlockOrder
-        val updated = swapHomeBlocks(current, index, delta)
-        if (updated == current) return
-        CityPreferences.saveHomeBlockOrder(getApplication(), updated)
-        _uiState.update {
-            it.copy(
-                homeBlockOrder = updated,
-                secretStatusMessage = "Порядок карток оновлено"
-            )
-        }
-    }
-
-    fun resetHomeBlockOrder() {
-        val defaultOrder = WeatherHomeBlock.DEFAULT_ORDER
-        CityPreferences.saveHomeBlockOrder(getApplication(), defaultOrder)
-        _uiState.update {
-            it.copy(
-                homeBlockOrder = defaultOrder,
-                secretStatusMessage = "Порядок блоків повернуто до стандартного"
-            )
-        }
-    }
-
-    fun publishUpdateNotice(version: String, notes: String) {
-        val cleanVersion = version.trim().ifBlank { suggestNextVersion(BuildConfig.VERSION_NAME) }
-        val cleanNotes = notes.trim().ifBlank { buildReleaseNotesFromOrder(_uiState.value.homeBlockOrder) }
-        val notice = ReleaseUpdateNotice(
-            isAvailable = true,
-            targetVersion = cleanVersion,
-            releaseNotes = cleanNotes
-        )
-        CityPreferences.saveReleaseUpdateNotice(getApplication(), notice)
-
-        val currentUser = firebaseAuth?.currentUser
-        if (currentUser == null) {
-            _uiState.update {
-                it.copy(
-                    releaseUpdateNotice = notice,
-                    hasUnpublishedAdminChanges = false,
-                    secretStatusMessage = "Увійдіть через Google вище, щоб сповістити всіх користувачів через Firebase"
-                )
-            }
-            return
-        }
-
-        _uiState.update {
-            it.copy(
-                releaseUpdateNotice = notice,
-                hasUnpublishedAdminChanges = false,
-                isCloudSyncing = true,
-                cloudSyncError = null,
-                secretStatusMessage = "Сповіщення про v$cleanVersion надсилається у Firebase..."
-            )
-        }
-
-        viewModelScope.launch {
-            val result = cloudReleaseRepository.publishRelease(
-                targetVersion = cleanVersion,
-                releaseNotes = cleanNotes,
-                appTitle = _uiState.value.customization.appTitle,
-                accentTheme = _uiState.value.customization.accentTheme
-            )
-            result.onSuccess {
-                _uiState.update {
-                    it.copy(
-                        isCloudSyncing = false,
-                        cloudSyncError = null,
-                        secretStatusMessage = "Готово! Усі користувачі отримали сповіщення про версію v$cleanVersion"
-                    )
-                }
-            }.onFailure { err ->
-                val isPermissionDenied = generateSequence(err) { it.cause }
-                    .filterIsInstance<FirebaseFirestoreException>()
-                    .any { it.code == FirebaseFirestoreException.Code.PERMISSION_DENIED }
-                val message = if (isPermissionDenied) {
-                    "Доступ до хмарного запису має лише адмін-акаунт Google"
-                } else {
-                    "Не вдалося зберегти у хмару: ${err.localizedMessage ?: "перевірте мережу"}"
-                }
-                _uiState.update {
-                    it.copy(
-                        isCloudSyncing = false,
-                        cloudSyncError = message,
-                        secretStatusMessage = message
-                    )
-                }
-            }
-        }
-    }
-
     fun dismissUpdateBannerLocally() {
         val hiddenNotice = _uiState.value.releaseUpdateNotice.copy(isAvailable = false)
         CityPreferences.saveReleaseUpdateNotice(getApplication(), hiddenNotice)
         _uiState.update {
             it.copy(
                 releaseUpdateNotice = hiddenNotice,
-                isAccountUpdateBannerDismissed = true,
-                hasUnpublishedAdminChanges = false
+                isAccountUpdateBannerDismissed = true
             )
         }
     }
@@ -961,157 +526,6 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
         _uiState.update { it.copy(pendingConnectedAccountNotice = false) }
     }
 
-    fun clearUpdateNotice() {
-        dismissUpdateBannerLocally()
-        if (firebaseAuth?.currentUser != null) {
-            viewModelScope.launch {
-                cloudReleaseRepository.hideLatestRelease()
-                    .onSuccess {
-                        _uiState.update {
-                            it.copy(secretStatusMessage = "Сповіщення про оновлення приховано для всіх")
-                        }
-                    }
-            }
-        }
-    }
-
-    fun addVipEmail(email: String) {
-        val trimmed = email.trim()
-        if (trimmed.isBlank()) return
-        if (firebaseAuth?.currentUser == null) {
-            _uiState.update {
-                it.copy(secretStatusMessage = "Увійдіть через Google, щоб додати VIP-доступ")
-            }
-            return
-        }
-        viewModelScope.launch {
-            cloudReleaseRepository.addVipEmail(trimmed)
-                .onSuccess { added ->
-                    _uiState.update {
-                        it.copy(secretStatusMessage = "Додано у VIP-доступ: ${added.email}")
-                    }
-                }
-                .onFailure { err ->
-                    _uiState.update {
-                        it.copy(secretStatusMessage = err.localizedMessage ?: "Не вдалося додати email")
-                    }
-                }
-        }
-    }
-
-    fun removeVipEmail(emailOrDocId: String) {
-        if (firebaseAuth?.currentUser == null) return
-        viewModelScope.launch {
-            cloudReleaseRepository.removeVipEmail(emailOrDocId)
-                .onSuccess {
-                    _uiState.update {
-                        it.copy(secretStatusMessage = "Email видалено зі списку VIP-доступу")
-                    }
-                }
-                .onFailure { err ->
-                    _uiState.update {
-                        it.copy(secretStatusMessage = "Помилка видалення: ${err.localizedMessage ?: "доступ обмежено"}")
-                    }
-                }
-        }
-    }
-
-    fun publishEmergencyBroadcast(message: String) {
-        val clean = message.trim().take(500)
-        if (clean.isBlank()) {
-            _uiState.update { it.copy(secretStatusMessage = "Введіть текст екстреного повідомлення") }
-            return
-        }
-        val currentUser = firebaseAuth?.currentUser
-        if (currentUser == null) {
-            _uiState.update {
-                it.copy(secretStatusMessage = "Увійдіть через Google (${SecurityWebhookReporter.EMERGENCY_ALERT_EMAIL}), щоб розіслати екстрене сповіщення")
-            }
-            return
-        }
-        _uiState.update {
-            it.copy(
-                isCloudSyncing = true,
-                secretStatusMessage = "Надсилання екстреного повідомлення..."
-            )
-        }
-        viewModelScope.launch {
-            val result = cloudReleaseRepository.publishEmergencyBroadcast(
-                message = clean,
-                fallbackVersion = _uiState.value.releaseUpdateNotice.targetVersion.ifBlank { BuildConfig.VERSION_NAME },
-                appTitle = _uiState.value.customization.appTitle,
-                accentTheme = _uiState.value.customization.accentTheme
-            )
-            result.onSuccess { emergencyId ->
-                lastBroadcastEmergencyId = emergencyId
-                cloudReleaseRepository.reportSecurityAlertToCloud(
-                    eventType = "emergency_broadcast",
-                    message = clean
-                )
-                SecurityWebhookReporter.reportEmergencyAlert(
-                    eventType = "emergency_broadcast",
-                    message = clean
-                )
-                val strings = AppStrings.forLanguage(_uiState.value.appLanguage)
-                _uiState.update {
-                    it.copy(
-                        isCloudSyncing = false,
-                        emergencyAlertMessage = clean,
-                        emergencyAlertId = emergencyId,
-                        isEmergencyAlertDismissed = false,
-                        pendingEmergencyNotification = "🚨 ${strings.emergencyBannerBadge}" to clean,
-                        secretStatusMessage = "Екстрене повідомлення надіслано всім • Пошта: ${SecurityWebhookReporter.EMERGENCY_ALERT_EMAIL}"
-                    )
-                }
-            }.onFailure { err ->
-                _uiState.update {
-                    it.copy(
-                        isCloudSyncing = false,
-                        secretStatusMessage = "Помилка розсилки: ${err.localizedMessage ?: "перевірте права адміна"}"
-                    )
-                }
-            }
-        }
-    }
-
-    fun clearEmergencyBroadcast() {
-        CityPreferences.saveDismissedEmergencyId(getApplication(), _uiState.value.emergencyAlertId)
-        _uiState.update {
-            it.copy(
-                emergencyAlertMessage = "",
-                emergencyAlertId = "",
-                isEmergencyAlertDismissed = true
-            )
-        }
-        if (firebaseAuth?.currentUser != null) {
-            viewModelScope.launch {
-                cloudReleaseRepository.clearEmergencyBroadcast()
-                    .onSuccess {
-                        _uiState.update {
-                            it.copy(secretStatusMessage = "Екстрений банер приховано для всіх")
-                        }
-                    }
-            }
-        }
-    }
-
-    fun deleteSecurityAlert(alertId: String) {
-        if (firebaseAuth?.currentUser == null) return
-        viewModelScope.launch {
-            cloudReleaseRepository.deleteSecurityAlert(alertId)
-                .onSuccess {
-                    _uiState.update {
-                        it.copy(secretStatusMessage = "Сповіщення видалено з журналу")
-                    }
-                }
-                .onFailure { err ->
-                    _uiState.update {
-                        it.copy(secretStatusMessage = "Помилка видалення: ${err.localizedMessage ?: "доступ обмежено"}")
-                    }
-                }
-        }
-    }
-
     fun dismissEmergencyAlertLocally() {
         val currentId = _uiState.value.emergencyAlertId
         if (currentId.isNotBlank()) {
@@ -1122,132 +536,6 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
 
     fun consumePendingEmergencyNotification() {
         _uiState.update { it.copy(pendingEmergencyNotification = null) }
-    }
-
-    fun triggerTestEmergencyNotification() {
-        val title = "🚨 Danny Weather • Тест екстреного сповіщення"
-        val body = "Екстрені повідомлення активні та прив'язані до ${SecurityWebhookReporter.EMERGENCY_ALERT_EMAIL}"
-        _uiState.update {
-            it.copy(
-                pendingEmergencyNotification = title to body,
-                secretStatusMessage = "Тестове екстрене сповіщення запущено (${SecurityWebhookReporter.EMERGENCY_ALERT_EMAIL})"
-            )
-        }
-        viewModelScope.launch {
-            SecurityWebhookReporter.reportEmergencyAlert(
-                eventType = "test_emergency",
-                message = body
-            )
-            if (firebaseAuth?.currentUser != null) {
-                cloudReleaseRepository.reportSecurityAlertToCloud(
-                    eventType = "test_emergency",
-                    message = body
-                )
-            }
-        }
-    }
-
-    fun setStatusMessage(message: String) {
-        _uiState.update { it.copy(secretStatusMessage = message) }
-    }
-
-    fun repairAndRefreshWidget() {
-        try {
-            DannyWeatherWidgetProvider.updateAllWidgets(getApplication())
-            _uiState.update {
-                it.copy(secretStatusMessage = "Віджети перезапущено та синхронізовано з Open-Meteo")
-            }
-        } catch (e: Exception) {
-            _uiState.update {
-                it.copy(secretStatusMessage = "Помилка оновлення віджета: ${e.localizedMessage ?: "невідома"}")
-            }
-        }
-    }
-
-    fun logoutAdminMode() {
-        CityPreferences.saveAdminSession(
-            context = getApplication(),
-            isAdmin = false,
-            isLegacyFrameless = false
-        )
-        stopAdminVipListObserver()
-        stopSecurityAlertsObserver()
-        val restoredCity = nonAdminCity ?: CityPreferences.getSelectedCity(getApplication())
-        val restoredPinned = nonAdminPinnedCities ?: CityPreferences.getPinnedCities(getApplication())
-        _uiState.update {
-            it.copy(
-                isAdminMode = false,
-                isAdminLegacyFrameless = false,
-                isSecretMenuUnlocked = false,
-                vipEntries = emptyList(),
-                securityAlerts = emptyList(),
-                debugSkyOverride = it.customization.savedSkyOverride,
-                secretStatusMessage = null,
-                pinnedCities = restoredPinned
-            )
-        }
-        loadWeather(restoredCity)
-        inspectCity(restoredCity)
-    }
-
-    fun reopenSecretMenuIfAdmin() {
-        if (!_uiState.value.isAdminMode) return
-        startAdminVipListObserver()
-        startSecurityAlertsObserver()
-        _uiState.update {
-            it.copy(
-                isSecretMenuUnlocked = true,
-                secretStatusMessage = null
-            )
-        }
-    }
-
-    fun dismissSecretMenu() {
-        _uiState.update {
-            it.copy(
-                isSecretMenuUnlocked = false,
-                secretStatusMessage = null
-            )
-        }
-    }
-
-    fun setDebugSkyOverride(skyType: SkyType?) {
-        val updatedConfig = _uiState.value.customization.copy(savedSkyOverride = skyType)
-        CityPreferences.saveCustomizationConfig(getApplication(), updatedConfig)
-        val label = if (skyType == null) {
-            "Атмосфера повернута до реальної погоди"
-        } else {
-            "Постійний фон неба: ${skyType.name}"
-        }
-        _uiState.update {
-            it.copy(
-                customization = updatedConfig,
-                debugSkyOverride = skyType,
-                secretStatusMessage = label
-            )
-        }
-    }
-
-    fun forceRefreshFromSecretMenu() {
-        loadWeather(isRefresh = true)
-        _uiState.update {
-            it.copy(secretStatusMessage = "Запущено примусове оновлення погоди та віджета")
-        }
-    }
-
-    fun clearWeatherCacheFromSecretMenu() {
-        viewModelScope.launch {
-            try {
-                repository.clearCache()
-                _uiState.update {
-                    it.copy(secretStatusMessage = "Локальний кеш бази даних очищено")
-                }
-            } catch (e: Exception) {
-                _uiState.update {
-                    it.copy(secretStatusMessage = "Не вдалося очистити кеш")
-                }
-            }
-        }
     }
 
     companion object {

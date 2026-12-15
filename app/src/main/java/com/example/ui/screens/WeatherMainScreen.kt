@@ -1,7 +1,6 @@
 package com.example.ui.screens
 
 import android.Manifest
-import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -57,7 +56,6 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DeveloperMode
 import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.PushPin
@@ -109,7 +107,6 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.credentials.CredentialManager
 import com.example.BuildConfig
 import com.example.auth.GoogleAuthHelper
-import com.example.util.SecurityWebhookReporter
 import com.example.util.UpdateNotificationHelper
 import com.example.data.model.City
 import com.example.data.model.ReleaseUpdateNotice
@@ -127,10 +124,7 @@ import com.example.ui.components.LiquidGlassCard
 import com.example.ui.components.LocalAnimateLiquidBackground
 import com.example.ui.components.LocalAppAccentColor
 import com.example.ui.components.LocalCardCornerRadius
-import com.example.ui.components.LocalFramelessAdminMode
 import com.example.ui.components.LocalGlassOpacity
-import com.example.ui.components.SecretDeveloperMenuDialog
-import com.example.ui.components.SecretLoginDialog
 import com.example.ui.components.SettingsSection
 import com.example.ui.components.WeatherBackground
 import com.example.ui.components.WeatherMetricsGrid
@@ -258,13 +252,11 @@ fun WeatherMainScreen(
     LaunchedEffect(
         isNewCloudReleaseAvailable,
         uiState.releaseUpdateNotice.targetVersion,
-        uiState.isSecretMenuUnlocked,
         uiState.isFirstLaunchPickerVisible
     ) {
         val version = uiState.releaseUpdateNotice.targetVersion
         if (
             isNewCloudReleaseAvailable &&
-            !uiState.isSecretMenuUnlocked &&
             !uiState.isFirstLaunchPickerVisible &&
             lastAutoShownVersion != version
         ) {
@@ -289,11 +281,9 @@ fun WeatherMainScreen(
             context = context,
             credentialManager = credentialManager,
             onAuthSuccess = {
-                viewModel.setStatusMessage(activeStrings.googleConnectedStatus)
                 Toast.makeText(context, activeStrings.googleSignInSuccessToast, Toast.LENGTH_SHORT).show()
             },
             onAuthError = { msg ->
-                viewModel.setStatusMessage(msg)
                 Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
             },
             scope = coroutineScope,
@@ -308,13 +298,12 @@ fun WeatherMainScreen(
             credentialManager = credentialManager,
             scope = coroutineScope,
             onSignOutComplete = {
-                viewModel.setStatusMessage(activeStrings.googleSignedOutStatus)
+                Toast.makeText(context, activeStrings.googleSignedOutStatus, Toast.LENGTH_SHORT).show()
             }
         )
     }
 
-    val currentSkyType = uiState.debugSkyOverride ?: uiState.weatherData?.current?.condition?.skyType ?: SkyType.CLEAR_DAY
-    val isFramelessAdmin = uiState.isAdminMode && uiState.isAdminLegacyFrameless
+    val currentSkyType = uiState.weatherData?.current?.condition?.skyType ?: SkyType.CLEAR_DAY
     val customAccent by animateColorAsState(
         targetValue = Color(uiState.customization.accentTheme.colorHex),
         animationSpec = tween(durationMillis = 520, easing = AppleMotion.EaseInOut),
@@ -322,7 +311,6 @@ fun WeatherMainScreen(
     )
 
     CompositionLocalProvider(
-        LocalFramelessAdminMode provides isFramelessAdmin,
         LocalAppAccentColor provides customAccent,
         LocalCardCornerRadius provides uiState.customization.cardCornerRadiusDp.dp,
         LocalGlassOpacity provides uiState.customization.glassOpacityLevel,
@@ -359,7 +347,7 @@ fun WeatherMainScreen(
                             .widthIn(max = 640.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        // Top App Header with custom title, badge (non-admin only) & pinned cities strip
+                        // Top App Header with title, version badge & pinned cities strip
                         TopHeaderBar(
                             appName = uiState.customization.appTitle,
                             headerBadge = uiState.customization.headerBadge,
@@ -367,8 +355,6 @@ fun WeatherMainScreen(
                             cityName = uiState.selectedCity.localizedName(uiState.appLanguage),
                             selectedCity = uiState.selectedCity,
                             pinnedCities = uiState.pinnedCities,
-                            isAdminMode = uiState.isAdminMode,
-                            onAdminClick = { viewModel.reopenSecretMenuIfAdmin() },
                             onSelectCity = { viewModel.selectCity(it) },
                             onTogglePinCity = { viewModel.togglePinCity(it) },
                             onCityClick = { viewModel.toggleCityPicker(true) }
@@ -558,14 +544,13 @@ fun WeatherMainScreen(
                                                 searchQuery = uiState.searchQuery,
                                                 searchResults = uiState.searchResults,
                                                 isSearching = uiState.isSearching,
-                                                isAdminLegacyMode = isFramelessAdmin,
                                                 listState = citiesListState,
                                                 onRegionSelected = { viewModel.selectWorldRegion(it) },
                                                 onSearchQueryChanged = { viewModel.onSearchQueryChanged(it) },
                                                 onInspectCity = { city ->
                                                     viewModel.inspectCity(city)
                                                     coroutineScope.launch {
-                                                        citiesListState.animateScrollToItem(if (isFramelessAdmin) 2 else 1)
+                                                        citiesListState.animateScrollToItem(1)
                                                     }
                                                 },
                                                 onSelectCityWeather = { viewModel.selectCity(it, switchToWeatherTab = true) },
@@ -590,13 +575,11 @@ fun WeatherMainScreen(
                                                         onWindUnitChange = { viewModel.updateWindUnit(it) },
                                                         appLanguageOverride = uiState.appLanguageOverride,
                                                         onAppLanguageChange = { viewModel.updateAppLanguage(it) },
-                                                        onOpenSecretLogin = { viewModel.openSecretLogin() },
                                                         versionBannerText = uiState.customization.versionBannerText,
                                                         isGoogleSignedIn = uiState.isGoogleSignedIn,
                                                         cloudUserEmail = uiState.cloudUserEmail,
                                                         isProUnlocked = uiState.isProAccessGranted,
                                                         isVipWhitelisted = uiState.isVipWhitelisted,
-                                                        isAdminMode = uiState.isAdminMode,
                                                         onOpenProUpgrade = {
                                                             openPlayStoreListing(context, activeStrings.playStoreOpenError)
                                                         },
@@ -658,79 +641,6 @@ fun WeatherMainScreen(
                 onDismiss = { isUpdateSheetVisible = false }
             )
         }
-
-        if (uiState.isSecretLoginVisible) {
-            SecretLoginDialog(
-                errorMessage = uiState.secretLoginError,
-                onSubmit = { login, password -> viewModel.submitSecretCredentials(login, password) },
-                onDismiss = { viewModel.dismissSecretLogin() }
-            )
-        }
-
-        if (uiState.isSecretMenuUnlocked) {
-            SecretDeveloperMenuDialog(
-                selectedCity = uiState.selectedCity,
-                pinnedCitiesCount = uiState.pinnedCities.size,
-                weatherData = uiState.weatherData,
-                isAdminLegacyFrameless = uiState.isAdminLegacyFrameless,
-                debugSkyOverride = uiState.debugSkyOverride,
-                homeBlockOrder = uiState.homeBlockOrder,
-                customization = uiState.customization,
-                releaseUpdateNotice = uiState.releaseUpdateNotice,
-                statusMessage = uiState.secretStatusMessage,
-                isGoogleSignedIn = uiState.isGoogleSignedIn,
-                cloudUserEmail = uiState.cloudUserEmail,
-                isCloudSyncing = uiState.isCloudSyncing,
-                vipEntries = uiState.vipEntries,
-                emergencyAlertMessage = uiState.emergencyAlertMessage,
-                securityAlerts = uiState.securityAlerts,
-                onAddVipEmail = { viewModel.addVipEmail(it) },
-                onRemoveVipEmail = { viewModel.removeVipEmail(it) },
-                onPublishEmergencyBroadcast = { viewModel.publishEmergencyBroadcast(it) },
-                onClearEmergencyBroadcast = { viewModel.clearEmergencyBroadcast() },
-                onDeleteSecurityAlert = { viewModel.deleteSecurityAlert(it) },
-                onTriggerTestEmergency = { viewModel.triggerTestEmergencyNotification() },
-                onOpenEmergencyEmail = {
-                    val intent = SecurityWebhookReporter.buildEmergencyEmailIntent(
-                        subject = "Danny Weather v${BuildConfig.VERSION_NAME} • Екстрене повідомлення",
-                        body = uiState.emergencyAlertMessage.ifBlank {
-                            "Екстрене повідомлення з адмін-панелі DenDev Studio (${uiState.selectedCity.nameEn})"
-                        }
-                    )
-                    try {
-                        context.startActivity(intent)
-                    } catch (_: ActivityNotFoundException) {
-                        Toast.makeText(
-                            context,
-                            "Поштовий клієнт не знайдено (${SecurityWebhookReporter.EMERGENCY_ALERT_EMAIL})",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                },
-                onSignInWithGoogle = triggerGoogleSignIn,
-                onToggleAdminLegacyFrameless = { viewModel.toggleAdminLegacyFrameless(it) },
-                onUpdateAppTitle = { viewModel.updateAppTitle(it) },
-                onUpdateHeaderBadge = { viewModel.updateHeaderBadge(it) },
-                onUpdateVersionBannerText = { viewModel.updateVersionBannerText(it) },
-                onMoveHomeBlock = { index, delta -> viewModel.moveHomeBlock(index, delta) },
-                onToggleHomeBlockVisibility = { viewModel.toggleHomeBlockVisibility(it) },
-                onResetHomeBlockOrder = { viewModel.resetHomeBlockOrder() },
-                onToggleShowPinnedStrip = { viewModel.toggleShowPinnedStrip(it) },
-                onToggleShowWorldCitiesTab = { viewModel.toggleShowWorldCitiesTab(it) },
-                onSetAccentTheme = { viewModel.setAccentTheme(it) },
-                onSetCardCornerRadius = { viewModel.setCardCornerRadius(it) },
-                onSetGlassOpacity = { viewModel.setGlassOpacity(it) },
-                onSetAnimateLiquidBackground = { viewModel.setAnimateLiquidBackground(it) },
-                onSetDefaultPresetCity = { viewModel.setDefaultPresetCity(it) },
-                onResetAllCustomizations = { viewModel.resetAllCustomizations() },
-                onPublishUpdateNotice = { version, notes -> viewModel.publishUpdateNotice(version, notes) },
-                onClearUpdateNotice = { viewModel.clearUpdateNotice() },
-                onRepairWidget = { viewModel.repairAndRefreshWidget() },
-                onSelectSkyOverride = { viewModel.setDebugSkyOverride(it) },
-                onLogoutAdmin = { viewModel.logoutAdminMode() },
-                onDismiss = { viewModel.dismissSecretMenu() }
-            )
-        }
     }
 }
 
@@ -775,7 +685,7 @@ private fun UpdateDistributionDialog(
                             colors = listOf(Color(0xF0102544), Color(0xF50A172E))
                         )
                     )
-                    .glassBorder(1.2.dp, accentColor.copy(alpha = 0.55f), RoundedCornerShape(26.dp), frameless = false)
+                    .glassBorder(1.2.dp, accentColor.copy(alpha = 0.55f), RoundedCornerShape(26.dp))
                     .padding(20.dp)
                     .testTag("update_distribution_dialog")
             ) {
@@ -907,7 +817,6 @@ private fun EmergencyAlertBannerCard(
     onDismissClick: () -> Unit
 ) {
     val strings = LocalAppStrings.current
-    val frameless = LocalFramelessAdminMode.current
     val cornerRadius = LocalCardCornerRadius.current
     val shape = RoundedCornerShape(cornerRadius)
 
@@ -920,7 +829,7 @@ private fun EmergencyAlertBannerCard(
                     colors = listOf(Color(0xD9991B1B), Color(0xE67F1D1D))
                 )
             )
-            .glassBorder(1.2.dp, Color(0x88FCA5A5), shape, frameless)
+            .glassBorder(1.2.dp, Color(0x88FCA5A5), shape)
             .padding(14.dp)
             .testTag("emergency_alert_banner")
     ) {
@@ -1133,13 +1042,10 @@ private fun TopHeaderBar(
     cityName: String,
     selectedCity: City,
     pinnedCities: List<City>,
-    isAdminMode: Boolean,
-    onAdminClick: () -> Unit,
     onSelectCity: (City) -> Unit,
     onTogglePinCity: (City) -> Unit,
     onCityClick: () -> Unit
 ) {
-    val frameless = LocalFramelessAdminMode.current
     val accentColor = LocalAppAccentColor.current
     val strings = LocalAppStrings.current
     val lang = strings.language
@@ -1190,14 +1096,13 @@ private fun TopHeaderBar(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        // Show version badge (e.g. v2.0) to regular users; hide it when logged into admin mode
-                        if (!isAdminMode && headerBadge.isNotBlank()) {
+                        if (headerBadge.isNotBlank()) {
                             Spacer(modifier = Modifier.width(6.dp))
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(Color(0x3338BDF8))
-                                    .glassBorder(0.8.dp, Color(0x6638BDF8), RoundedCornerShape(8.dp), frameless)
+                                    .glassBorder(0.8.dp, Color(0x6638BDF8), RoundedCornerShape(8.dp))
                                     .padding(horizontal = 6.dp, vertical = 1.dp)
                                     .testTag("header_version_badge")
                             ) {
@@ -1228,33 +1133,6 @@ private fun TopHeaderBar(
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (isAdminMode) {
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable(onClick = onAdminClick)
-                            .testTag("top_admin_menu_button"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(RoundedCornerShape(11.dp))
-                                .background(accentColor.copy(alpha = 0.2f))
-                                .glassBorder(1.dp, accentColor.copy(alpha = 0.55f), RoundedCornerShape(11.dp), frameless),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.DeveloperMode,
-                                contentDescription = "DenDev Studio",
-                                tint = accentColor,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                }
-
                 // Quick Pin/Unpin button for active city
                 Box(
                     modifier = Modifier
@@ -1272,8 +1150,7 @@ private fun TopHeaderBar(
                             .glassBorder(
                                 1.dp,
                                 if (isCurrentPinned) accentColor else Color(0x40FFFFFF),
-                                RoundedCornerShape(11.dp),
-                                frameless
+                                RoundedCornerShape(11.dp)
                             ),
                         contentAlignment = Alignment.Center
                     ) {
@@ -1328,7 +1205,7 @@ private fun TopHeaderBar(
                         .applePressScale(addPinInteraction, pressedScale = 0.94f)
                         .clip(RoundedCornerShape(16.dp))
                         .background(Color(0x1EFFFFFF))
-                        .glassBorder(1.dp, Color(0x55FFFFFF), RoundedCornerShape(16.dp), frameless)
+                        .glassBorder(1.dp, Color(0x55FFFFFF), RoundedCornerShape(16.dp))
                         .clickable(
                             interactionSource = addPinInteraction,
                             indication = androidx.compose.material3.ripple(),
@@ -1389,7 +1266,6 @@ private fun QuickCityLiquidPill(
         )
     }
 
-    val frameless = LocalFramelessAdminMode.current
     val strings = LocalAppStrings.current
     val pillInteraction = remember { MutableInteractionSource() }
     val pinIconInteraction = remember { MutableInteractionSource() }
@@ -1398,7 +1274,7 @@ private fun QuickCityLiquidPill(
             .applePressScale(pillInteraction, pressedScale = 0.95f)
             .clip(RoundedCornerShape(16.dp))
             .background(brush = pillBackground)
-            .glassBorder(1.2.dp, brush = pillBorder, shape = RoundedCornerShape(16.dp), frameless = frameless)
+            .glassBorder(1.2.dp, brush = pillBorder, shape = RoundedCornerShape(16.dp))
             .clickable(
                 interactionSource = pillInteraction,
                 indication = androidx.compose.material3.ripple(),
@@ -1525,8 +1401,6 @@ private fun DannyWeatherBottomBar(
         )
     }
 
-    val frameless = LocalFramelessAdminMode.current
-
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -1535,23 +1409,16 @@ private fun DannyWeatherBottomBar(
             .glassBorder(
                 width = 1.2.dp,
                 brush = topBorder,
-                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                frameless = frameless
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
             )
-            .then(
-                if (frameless) {
-                    Modifier
-                } else {
-                    Modifier.drawBehind {
-                        drawLine(
-                            brush = topHighlightLine,
-                            start = Offset(size.width * 0.05f, 1.2f),
-                            end = Offset(size.width * 0.95f, 1.2f),
-                            strokeWidth = 1.6f
-                        )
-                    }
-                }
-            )
+            .drawBehind {
+                drawLine(
+                    brush = topHighlightLine,
+                    start = Offset(size.width * 0.05f, 1.2f),
+                    end = Offset(size.width * 0.95f, 1.2f),
+                    strokeWidth = 1.6f
+                )
+            }
             .navigationBarsPadding()
             .padding(horizontal = 8.dp, vertical = 8.dp)
     ) {
@@ -1577,8 +1444,7 @@ private fun DannyWeatherBottomBar(
                     .glassBorder(
                         width = 1.2.dp,
                         brush = activePillBorder,
-                        shape = RoundedCornerShape(18.dp),
-                        frameless = frameless
+                        shape = RoundedCornerShape(18.dp)
                     )
             )
 
@@ -1693,7 +1559,6 @@ private fun ErrorStateView(
     error: String,
     onRetry: () -> Unit
 ) {
-    val frameless = LocalFramelessAdminMode.current
     val accentColor = LocalAppAccentColor.current
     val strings = LocalAppStrings.current
     Box(
@@ -1707,7 +1572,7 @@ private fun ErrorStateView(
             modifier = Modifier
                 .clip(RoundedCornerShape(24.dp))
                 .background(Color(0x440F172A))
-                .glassBorder(1.dp, Color(0x33FFFFFF), RoundedCornerShape(24.dp), frameless)
+                .glassBorder(1.dp, Color(0x33FFFFFF), RoundedCornerShape(24.dp))
                 .padding(28.dp)
         ) {
             Box(

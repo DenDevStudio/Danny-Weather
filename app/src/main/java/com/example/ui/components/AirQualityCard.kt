@@ -41,7 +41,6 @@ fun AirQualityCard(
     modifier: Modifier = Modifier
 ) {
     if (airQuality == null) return
-    val frameless = LocalFramelessAdminMode.current
     val strings = LocalAppStrings.current
     val (levelLabel, adviceText) = WeatherCodeMapper.getAqiLevel(
         aqi = airQuality.europeanAqi,
@@ -99,7 +98,7 @@ fun AirQualityCard(
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))
                         .background(levelColor.copy(alpha = 0.2f))
-                        .glassBorder(1.dp, levelColor.copy(alpha = 0.5f), RoundedCornerShape(12.dp), frameless)
+                        .glassBorder(1.dp, levelColor.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
                         .padding(horizontal = 10.dp, vertical = 4.dp)
                 ) {
                     Text(
@@ -155,7 +154,7 @@ fun AirQualityCard(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
                     .background(Color(0x18FFFFFF))
-                    .glassBorder(0.8.dp, Color(0x33FFFFFF), RoundedCornerShape(12.dp), frameless)
+                    .glassBorder(0.8.dp, Color(0x33FFFFFF), RoundedCornerShape(12.dp))
                     .padding(vertical = 10.dp, horizontal = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
